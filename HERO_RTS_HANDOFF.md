@@ -23,6 +23,17 @@ A hero-based real-time strategy game. The player controls a single hero in third
 - Fighting style (melee, ranged, abilities) is **determined by the hero's class and chosen weapons**, not fixed globally.
 - The hero has a **level progression** earned by fighting.
 
+### First hero class: Warlord (decided 2026-12-14)
+A melee hero who fights beside the army. Milestone 1 builds Age 1 and Age 2 only.
+
+| Age | Weapon | Play | Ability |
+|---|---|---|---|
+| 1 | Iron sword and round shield | Light combo, block | Shield Bash: short-range stun |
+| 2 | Steel war axe and kite shield | Wider swings that cleave several enemies | War Cry: nearby friendly units deal more damage for a short time |
+| 3 | Two-handed warhammer | Slow heavy blows, bonus damage to buildings | (later) |
+
+Why: melee with Gameplay Ability System montages on the third-person template is the best-trodden path in UE5, the Age 2 upgrade is obvious on screen, and War Cry ties the hero to the army. Ranger (bows) and Breaker (building destruction) were considered; Breaker may suit a later class.
+
 ### Economy
 - Starting resources are **wood and stone**, in the style of Age of Empires 2.
 - The economy is tied to **faction technology progression** (ages). More resources may arrive with later ages; only wood and stone exist initially.
@@ -56,7 +67,6 @@ These were raised and left for later. Do not build an answer to them without ask
 
 - **Respawn cost.** Suggested: a respawn timer that grows with hero level, so late deaths hurt more.
 - **Town hall rebuilding.** Can a razed town hall be rebuilt? Yes makes matches swing back; no makes them end faster.
-- **First hero class and weapon set.** Milestone 1 needs exactly one.
 - **Networked destruction design.** One idea on the table, not decided: a server-authoritative model where the server (PlayFab Multiplayer Servers) decides fracture events and gameplay-relevant collapse, and each client simulates cosmetic debris locally.
 - **How command view looks and controls on a gamepad.**
 - **Number of hero levels, cost of each age, army size numbers.**
@@ -78,13 +88,13 @@ None of this is confirmed. It is a reasonable starting point for Unreal Engine 5
 Goal: one playable loop on one small map, without AI opponents or networking.
 
 Must have:
-- One hero class in third person with basic attacks and at least one ability.
+- The Warlord hero in third person: sword-and-shield combo and block, Shield Bash, and War Cry after Age 2.
 - Toggle between third person and command view.
 - Wood and stone: resource nodes on the map, workers that gather and deliver to the town hall, and a HUD showing both counts.
 - A town hall, one production building that trains one unit type, and one defensive structure, all placed from command view and paid for in wood and stone.
 - Army orders from command view: select, move, attack.
 - Hero XP and levels from fighting, with army size rising with hero level.
-- Faction Age 1 to Age 2, bought with wood and stone, unlocking a better hero weapon.
+- Faction Age 1 to Age 2, bought with wood and stone, unlocking the Warlord's war axe and kite shield.
 - A static enemy town hall and target dummies or passive enemy units to fight.
 - Destructible buildings using Chaos, local only.
 - Hero respawn at the town hall while it stands; win when the enemy town hall is razed and the enemy hero stand-in is killed.
@@ -97,7 +107,7 @@ Out of scope for milestone 1:
 
 Suggested first tasks for the build agent:
 1. Create the Unreal Engine 5 project from the third-person template, with C++ enabled and Chaos destruction plugins on.
-2. Ask JR the open question on the first hero class and weapon set before building combat.
+2. Build combat for the Warlord (see section 2, First hero class).
 3. Build the hero controller and the third person to command view toggle.
 4. Add resources, workers and the town hall drop-off loop.
 5. Add building placement and the three starting buildings.
