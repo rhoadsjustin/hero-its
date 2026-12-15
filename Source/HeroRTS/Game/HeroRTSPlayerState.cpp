@@ -14,6 +14,10 @@ void AHeroRTSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AHeroRTSPlayerState, ViewMode);
+	DOREPLIFETIME(AHeroRTSPlayerState, Resources);
+	DOREPLIFETIME(AHeroRTSPlayerState, FactionAge);
+	DOREPLIFETIME(AHeroRTSPlayerState, HeroLevel);
+	DOREPLIFETIME(AHeroRTSPlayerState, TeamId);
 }
 
 void AHeroRTSPlayerState::SetViewMode(EHeroViewMode NewMode)
@@ -43,5 +47,61 @@ void AHeroRTSPlayerState::NotifyOwningController()
 		{
 			PC->ApplyViewMode(ViewMode);
 		}
+	}
+}
+
+void AHeroRTSPlayerState::AddResources(const FResourceAmount& Amount)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	Resources.Wood += FMath::Max(0, Amount.Wood);
+	Resources.Stone += FMath::Max(0, Amount.Stone);
+	ForceNetUpdate();
+	OnResourcesChanged.Broadcast(this);
+}
+
+bool AHeroRTSPlayerState::TrySpend(const FResourceAmount& Cost)
+{
+	if (!HasAuthority() || Cost.Wood < 0 || Cost.Stone < 0 || !CanAfford(Cost))
+	{
+		return false;
+	}
+	Resources.Wood -= Cost.Wood;
+	Resources.Stone -= Cost.Stone;
+	ForceNetUpdate();
+	OnResourcesChanged.Broadcast(this);
+	return true;
+}
+
+void AHeroRTSPlayerState::SetFactionAge(EFactionAge NewAge)
+{
+	if (!HasAuthority() || FactionAge == NewAge)
+	{
+		return;
+	}
+	FactionAge = NewAge;
+	ForceNetUpdate();
+	OnFactionAgeChanged.Broadcast(this);
+}
+
+void AHeroRTSPlayerState::SetHeroLevel(int32 NewLevel)
+{
+	NewLevel = FMath::Max(1, NewLevel);
+	if (!HasAuthority() || HeroLevel == NewLevel)
+	{
+		return;
+	}
+	HeroLevel = NewLevel;
+	ForceNetUpdate();
+	OnHeroLevelChanged.Broadcast(this);
+}
+
+void AHeroRTSPlayerState::SetTeamId(uint8 NewTeamId)
+{
+	if (HasAuthority())
+	{
+		TeamId = NewTeamId;
 	}
 }

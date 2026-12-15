@@ -18,5 +18,6 @@ CFG=$(mktemp -d); cp -a "$(dirname "$PROJ")/Config/." "$CFG/"
 su -s /bin/bash "$RUNAS" -c "'$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd' '$PROJ' -unattended -nullrhi -nosplash -nopause -stdout -FullStdOutLogOutput -ExecCmds='Automation RunTests HeroRTS;Quit'" > "$LOG" 2>&1 || true
 cp -a "$CFG/." "$(dirname "$PROJ")/Config/"
 grep -q "InternalLoadLibrary: 'HeroRTS'" "$LOG" || { echo "HeroRTS module did not load, see $LOG"; exit 1; }
-grep -E "TEST COMPLETE|Test Completed" "$LOG" | tail -5
+grep -E "Test Completed" "$LOG" || echo "No HeroRTS tests found"
+if grep -q "Result={Fail" "$LOG"; then echo "Automation tests failed, see $LOG"; exit 1; fi
 echo "Smoke test log: $LOG"
