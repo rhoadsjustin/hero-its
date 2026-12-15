@@ -5,6 +5,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Controller.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HeroRTS.h"
@@ -111,6 +112,20 @@ void AHeroUnit::BeginPlay()
 
 	if (HasAuthority())
 	{
+		// Spawned by a building with the player's controller (or player state) as Owner:
+		// adopt that player so the unit counts toward their army and fights for their team.
+		if (!OwningPlayer)
+		{
+			AHeroRTSPlayerState* FromOwner = Cast<AHeroRTSPlayerState>(GetOwner());
+			if (const AController* OwnerController = Cast<AController>(GetOwner()))
+			{
+				FromOwner = OwnerController->GetPlayerState<AHeroRTSPlayerState>();
+			}
+			if (FromOwner)
+			{
+				SetOwningPlayer(FromOwner);
+			}
+		}
 		// Units placed in the level or spawned without the subsystem still count.
 		if (UArmySubsystem* Army = GetWorld()->GetSubsystem<UArmySubsystem>())
 		{
