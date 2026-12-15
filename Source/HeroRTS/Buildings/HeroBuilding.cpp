@@ -1,0 +1,181 @@
+#include "Buildings/HeroBuilding.h"
+
+#include "Buildings/BuildingTeams.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/CollisionProfile.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Game/HeroRTSPlayerState.h"
+#include "HeroRTS.h"
+#include "Net/UnrealNetwork.h"
+#include "UObject/ConstructorHelpers.h"
+
+FOnHeroBuildingKilled AHeroBuilding::OnAnyBuildingDestroyed;
+
+AHeroBuilding::AHeroBuilding()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	bReplicates = true;
+	SetNetUpdateFrequency(10.f);
+
+	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
+	Box->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Box->SetCanEverAffectNavigation(true);
+	RootComponent = Box;
+
+	// Placeholder art: the engine cube stretched to the footprint. Real meshes replace it in a
+	// Blueprint subclass later.
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	Mesh->SetupAttachment(Box);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	if (Cube.Succeeded())
+	{
+		Mesh->SetStaticMesh(Cube.Object);
+	}
+}
+
+void AHeroBuilding::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AHeroBuilding, Health);
+	DOREPLIFETIME(AHeroBuilding, TeamId);
+	DOREPLIFETIME(AHeroBuilding, OwningPlayer);
+}
+
+void AHeroBuilding::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	// Config values reach instances after the constructor, so size and health are set here.
+	ApplyFootprint();
+	if (HasAuthority() && Health <= 0.f && !bDestructionPlayed)
+	{
+		Health = MaxHealth;
+	}
+}
+
+void AHeroBuilding::ApplyFootprint()
+{
+	Box->SetBoxExtent(FootprintExtent);
+	// The engine cube is 100 cm wide and centred on its origin.
+	Mesh->SetRelativeScale3D(FootprintExtent / 50.f);
+}
+
+FResourceAmount AHeroBuilding::GetCostOf(TSubclassOf<AHeroBuilding> BuildingClass)
+{
+	const AHeroBuilding* CDO = BuildingClass ? BuildingClass->GetDefaultObject<AHeroBuilding>() : nullptr;
+	return CDO ? CDO->Cost : FResourceAmount();
+}
+
+FVector AHeroBuilding::GetFootprintOf(TSubclassOf<AHeroBuilding> BuildingClass)
+{
+	const AHeroBuilding* CDO = BuildingClass ? BuildingClass->GetDefaultObject<AHeroBuilding>() : nullptr;
+	return CDO ? CDO->FootprintExtent : FVector::ZeroVector;
+}
+
+void AHeroBuilding::SetOwningPlayer(AHeroRTSPlayerState* InOwner)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	OwningPlayer = InOwner;
+	if (InOwner)
+	{
+		TeamId = InOwner->GetTeamId();
+	}
+}
+
+void AHeroBuilding::SetTeamId(uint8 NewTeamId)
+{
+	if (HasAuthority())
+	{
+		TeamId = NewTeamId;
+	}
+}
+
+float AHeroBuilding::TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
+	AController* EventInstigator, AActor* DamageCauser)
+{
+	if (!HasAuthority() || IsDestroyed() || DamageAmount <= 0.f)
+	{
+		return 0.f;
+	}
+
+	if (bIgnoreFriendlyDamage)
+	{
+		uint8 AttackerTeam = 0;
+		const bool bKnown = HeroBuildingTeams::GetTeamOf(EventInstigator, AttackerTeam)
+			|| HeroBuildingTeams::GetTeamOf(DamageCauser, AttackerTeam);
+		if (bKnown && AttackerTeam == TeamId)
+		{
+			return 0.f;
+		}
+	}
+
+	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	if (Applied <= 0.f)
+	{
+		return 0.f;
+	}
+
+	const float OldHealth = Health;
+	Health = FMath::Max(0.f, Health - Applied);
+	ForceNetUpdate();
+	OnHealthChanged.Broadcast(this);
+
+	if (Health <= 0.f)
+	{
+		UE_LOG(LogHeroRTS, Log, TEXT("%s (team %d) destroyed by %s"), *GetName(), TeamId, *GetNameSafe(DamageCauser));
+		HandleDestroyedOnServer();
+		PlayDestructionVisuals();
+		OnBuildingDestroyed.Broadcast(this);
+		OnAnyBuildingDestroyed.Broadcast(this, EventInstigator);
+	}
+	return OldHealth - Health;
+}
+
+void AHeroBuilding::OnRep_Health(float OldHealth)
+{
+	OnHealthChanged.Broadcast(this);
+	if (Health <= 0.f && OldHealth > 0.f)
+	{
+		PlayDestructionVisuals();
+		OnBuildingDestroyed.Broadcast(this);
+	}
+}
+
+void AHeroBuilding::HandleDestroyedOnServer()
+{
+	Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetLifeSpan(FMath::Max(0.1f, RemoveAfterDestroyedSeconds));
+}
+
+void AHeroBuilding::PlayDestructionVisuals()
+{
+	if (bDestructionPlayed)
+	{
+		return;
+	}
+	bDestructionPlayed = true;
+
+	Mesh->SetVisibility(false);
+	Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// Visual only, never replicated: each machine spawns its own copy. Chaos destruction is
+	// local-only in milestone 1 (handoff section 5).
+	if (GetNetMode() != NM_DedicatedServer && !DestroyedVisualClass.IsNull())
+	{
+		if (UClass* VisualClass = DestroyedVisualClass.LoadSynchronous())
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Params.ObjectFlags |= RF_Transient;
+			GetWorld()->SpawnActor<AActor>(VisualClass, GetActorTransform(), Params);
+		}
+	}
+}

@@ -13,7 +13,8 @@ public class HeroRTS : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"NetCore"
+			"NetCore",
+			"AIModule" // IGenericTeamAgentInterface for friend-or-foe
 		});
 
 		PublicIncludePaths.Add(ModuleDirectory);
