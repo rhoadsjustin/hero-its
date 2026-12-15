@@ -13,7 +13,12 @@ public class HeroRTS : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"NetCore"
+			"NetCore",
+			"AIModule",
+			"GameplayAbilities",
+			"GameplayTags",
+			"GameplayTasks",
+			"DeveloperSettings"
 		});
 
 		PublicIncludePaths.Add(ModuleDirectory);
