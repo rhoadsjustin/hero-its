@@ -1,7 +1,13 @@
 #include "Misc/AutomationTest.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Engine/EngineBaseTypes.h"
+#include "Engine/DamageEvents.h"
+#include "Game/HeroRTSGameMode.h"
+#include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "GameFramework/PlayerController.h"
+#include "Progression/ProgressionStandIns.h"
 #include "Progression/HeroProgressionComponent.h"
 #include "Progression/HeroRTSMatchOutcome.h"
 #include "Progression/HeroRTSProgressionSettings.h"
@@ -134,6 +140,74 @@ bool FHeroRTSXPAndAgeTest::RunTest(const FString& Parameters)
 		PS->AddResources(FResourceAmount(100000, 100000));
 		TestFalse(TEXT("No age past Age 2 in milestone 1"), Progression->TryAdvanceAge());
 		TestEqual(TEXT("Stays Age 2"), PS->GetFactionAge(), EFactionAge::Age2);
+	}
+
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeroRTSKillAndWinTest, "HeroRTS.Progression.KillXPAndWin",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FHeroRTSKillAndWinTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+	// Initialised actors get PreInitializeComponents, which is where the game mode spawns its game state.
+	World->InitializeActorsForPlay(FURL());
+
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	AHeroRTSGameMode* GM = World->SpawnActor<AHeroRTSGameMode>();
+	AHeroRTSGameState* GS = GM ? GM->GetGameState<AHeroRTSGameState>() : nullptr;
+	APlayerController* PC = World->SpawnActor<APlayerController>();
+	AHeroRTSPlayerState* PS = World->SpawnActor<AHeroRTSPlayerState>();
+	AActor* PlayerHero = World->SpawnActor<AActor>();
+	AEnemyTownHallStandIn* TownHall = World->SpawnActor<AEnemyTownHallStandIn>();
+	AEnemyHeroStandIn* EnemyHero = World->SpawnActor<AEnemyHeroStandIn>();
+	TestNotNull(TEXT("Game state"), GS);
+
+	if (GM && GS && PC && PS && PlayerHero && TownHall && EnemyHero)
+	{
+		PC->SetPlayerState(PS);
+		UHeroProgressionComponent* Progression = UHeroProgressionComponent::FindOrAdd(PS);
+		// The world never begins play here, so register by hand what BeginPlay and spawning would.
+		GM->RegisterHero(PlayerHero, 0, nullptr);
+		GM->RegisterTownHall(TownHall, 1);
+		GM->RegisterHero(EnemyHero, 1, nullptr);
+
+		GM->ReportKill(EnemyHero, PC);
+		TestEqual(TEXT("Hero kill XP"), Progression->GetXP(), Settings->XPForHero);
+		TestTrue(TEXT("Enemy hero respawns while its town hall stands"), GM->CanTeamRespawnHero(1));
+		TestFalse(TEXT("No winner yet"), GS->IsMatchWon());
+		GM->RegisterHero(EnemyHero, 1, nullptr); // what Revive does
+
+		GM->ReportKill(TownHall, PC);
+		TestFalse(TEXT("Razed: no more respawn"), GM->CanTeamRespawnHero(1));
+		TestFalse(TEXT("Razing alone does not win"), GS->IsMatchWon());
+
+		const int32 XPBefore = Progression->GetXP();
+		GM->ReportKill(EnemyHero, PC);
+		TestEqual(TEXT("Final hero kill XP"), Progression->GetXP(), XPBefore + Settings->XPForHero);
+		TestTrue(TEXT("Match won"), GS->IsMatchWon());
+		TestEqual(TEXT("The player's team wins"), GS->GetWinningTeam(), 0);
+		TestTrue(TEXT("Game mode knows the match is over"), GM->IsMatchOver());
+	}
+
+	// A dummy takes damage through TakeDamage and dies at zero.
+	if (ATargetDummy* Dummy = World->SpawnActor<ATargetDummy>())
+	{
+		Dummy->DispatchBeginPlay();
+		TestEqual(TEXT("Dummy starts at full health"), Dummy->GetHealth(), Settings->TargetDummyHealth);
+		Dummy->TakeDamage(Settings->TargetDummyHealth - 1.f, FDamageEvent(), nullptr, nullptr);
+		TestFalse(TEXT("Still standing"), Dummy->IsDead());
+		Dummy->TakeDamage(5.f, FDamageEvent(), nullptr, nullptr);
+		TestTrue(TEXT("Dead at zero"), Dummy->IsDead());
+		TestTrue(TEXT("Hidden when dead"), Dummy->IsHidden());
+		Dummy->Revive();
+		TestFalse(TEXT("Revived"), Dummy->IsDead());
+		TestEqual(TEXT("Back to full health"), Dummy->GetHealth(), Settings->TargetDummyHealth);
 	}
 
 	GEngine->DestroyWorldContext(World);
