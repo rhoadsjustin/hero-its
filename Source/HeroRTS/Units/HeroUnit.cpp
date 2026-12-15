@@ -98,12 +98,16 @@ void AHeroUnit::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 
-	// Config values are loaded by now; BeginPlay would be too late for units spawned in tests.
 	GetCharacterMovement()->MaxWalkSpeed = MoveSpeed;
-	if (HasAuthority())
-	{
-		Health = MaxHealth;
-	}
+}
+
+void AHeroUnit::PostInitProperties()
+{
+	Super::PostInitProperties();
+
+	// Config values (MaxHealth) are in place by now. PostInitializeComponents would be too late
+	// for worlds that never initialise actors for play, such as the automation test worlds.
+	Health = MaxHealth;
 }
 
 void AHeroUnit::BeginPlay()
@@ -251,7 +255,7 @@ bool AHeroUnit::IsAliveTarget(const AActor* Actor)
 float AHeroUnit::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	AController* EventInstigator, AActor* DamageCauser)
 {
-	if (!HasAuthority() || bDead || DamageAmount <= 0.f)
+	if (!HasAuthority() || bDead || !CanBeDamaged() || DamageAmount <= 0.f)
 	{
 		return 0.f;
 	}
@@ -265,7 +269,9 @@ float AHeroUnit::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 		return 0.f;
 	}
 
-	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	// AActor's version (point/radial handling and OnTakeAnyDamage), skipping APawn's game mode check
+	// so units work in any world; the checks above already cover authority and damageability.
+	const float Applied = AActor::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	Health = FMath::Max(0.f, Health - Applied);
 
 	// Hit back when struck while idle, so units don't stand there taking hits.
