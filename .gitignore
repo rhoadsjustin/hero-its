@@ -1,0 +1,31 @@
+# Unreal Engine generated folders
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+Platforms/
+.vs/
+.vscode/
+.idea/
+
+# Generated project files
+*.sln
+*.xcworkspace
+*.code-workspace
+compile_commands.json
+.ignore
+
+# Compiled objects
+*.obj
+*.o
+*.pdb
+*.dll
+*.exe
+*.lib
+*.so
+*.dylib
+*.target
+*.modules
+*.ipa
+*.apk
