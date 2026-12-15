@@ -1,6 +1,8 @@
 #include "Buildings/HeroTownHall.h"
 
 #include "EngineUtils.h"
+#include "Engine/World.h"
+#include "Game/HeroRTSGameMode.h"
 
 FOnHeroBuildingEvent AHeroTownHall::OnAnyTownHallReady;
 
@@ -43,5 +45,10 @@ void AHeroTownHall::BeginPlay()
 	if (HasAuthority() && !IsDestroyed())
 	{
 		OnAnyTownHallReady.Broadcast(this);
+		// The hero respawns here while it stands.
+		if (AHeroRTSGameMode* GameMode = GetWorld()->GetAuthGameMode<AHeroRTSGameMode>())
+		{
+			GameMode->RegisterTownHall(this, GetTeamId());
+		}
 	}
 }

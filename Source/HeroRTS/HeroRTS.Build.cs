@@ -14,6 +14,7 @@ public class HeroRTS : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"NetCore",
+			"DeveloperSettings",
 			"AIModule" // IGenericTeamAgentInterface for friend-or-foe
 		});
 

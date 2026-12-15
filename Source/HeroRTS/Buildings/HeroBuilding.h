@@ -101,7 +101,8 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Health, BlueprintReadOnly, Category = "Building")
 	float Health = 0.f;
 
-	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Building")
+	/** Set in the level for pre-placed buildings (the enemy town hall); copied from the owner otherwise. */
+	UPROPERTY(Replicated, EditAnywhere, BlueprintReadOnly, Category = "Building")
 	uint8 TeamId = 0;
 
 	UPROPERTY(Replicated)

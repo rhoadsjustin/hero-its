@@ -7,6 +7,7 @@
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "HeroRTS.h"
 #include "Net/UnrealNetwork.h"
@@ -135,6 +136,11 @@ float AHeroBuilding::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 		PlayDestructionVisuals();
 		OnBuildingDestroyed.Broadcast(this);
 		OnAnyBuildingDestroyed.Broadcast(this, EventInstigator);
+		// XP for the killer, town hall loss and the win check.
+		if (AHeroRTSGameMode* GameMode = GetWorld()->GetAuthGameMode<AHeroRTSGameMode>())
+		{
+			GameMode->ReportKill(this, EventInstigator);
+		}
 	}
 	return OldHealth - Health;
 }
