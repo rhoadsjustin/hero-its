@@ -3,6 +3,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/DamageType.h"
@@ -43,6 +44,24 @@ void AHeroUnitAIController::Tick(float DeltaSeconds)
 	if (!Unit || Unit->IsDead())
 	{
 		return;
+	}
+
+	// Stunned (Shield Bash turns movement off): do nothing, then pick the order up again after.
+	const UCharacterMovementComponent* Movement = Unit->GetCharacterMovement();
+	if (Movement && Movement->MovementMode == MOVE_None)
+	{
+		if (!bStunned)
+		{
+			bStunned = true;
+			bSteerDirectly = false;
+			StopMovement();
+		}
+		return;
+	}
+	if (bStunned)
+	{
+		bStunned = false;
+		HandledSerial = -1;
 	}
 
 	const bool bNewOrder = Unit->GetOrder().Serial != HandledSerial;
@@ -154,7 +173,7 @@ void AHeroUnitAIController::TickAttack(AHeroUnit* Unit)
 	if (Now - LastAttackTime >= Unit->GetAttackCooldown())
 	{
 		LastAttackTime = Now;
-		UGameplayStatics::ApplyDamage(Target, Unit->GetAttackDamage(), this, Unit, UDamageType::StaticClass());
+		UGameplayStatics::ApplyDamage(Target, Unit->GetOutgoingDamage(), this, Unit, UDamageType::StaticClass());
 #if ENABLE_DRAW_DEBUG
 		// Placeholder hit feedback until there is an attack animation.
 		DrawDebugLine(GetWorld(), Unit->GetActorLocation(), Target->GetActorLocation(), FColor::Red, false, 0.15f, 0, 3.f);

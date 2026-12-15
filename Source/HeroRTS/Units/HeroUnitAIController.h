@@ -55,6 +55,8 @@ protected:
 	double LastAttackTime = -1000.0;
 	/** Set when the path request failed; the unit is then steered straight each tick. */
 	bool bSteerDirectly = false;
+	/** Movement was switched off (stun); the order is re-issued when it comes back. */
+	bool bStunned = false;
 	FVector SteerGoal = FVector::ZeroVector;
 
 	// --- Tuning. GUESS: first-pass values. ---
