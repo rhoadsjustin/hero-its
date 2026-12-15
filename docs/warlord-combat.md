@@ -13,7 +13,7 @@ Compiled on UE 5.8.4 Linux; the `HeroRTS.Warlord.*` automation tests pass. Not y
 | Shield Bash | `UWarlordAbility_ShieldBash`. Short-range hit that damages and stuns for 1.5 s, 8 s cooldown. Bashing out of a block is allowed. |
 | War Cry | `UWarlordAbility_WarCry`. Granted when the faction reaches Age 2 (removed if it ever goes back). Friendly pawns within 12 m deal 25% more damage for 10 s, 30 s cooldown. |
 | Weapon swap | The hero listens to `AHeroRTSPlayerState::OnFactionAgeChanged`. Age 1: iron sword and round shield, single target. Age 2: steel war axe and kite shield, 150 degree swings that cleave up to 4 enemies. |
-| Health and death | Damage arrives through `TakeDamage` (the shared damage rule). At zero health the hero is dead and `AHeroCharacter::OnHeroDied(Hero, Killer)` fires once on the server. The hero is never destroyed here; respawn is the game rules' job. |
+| Health and death | Damage arrives through `TakeDamage` (the shared damage rule). At zero health the hero is dead, `AHeroCharacter::OnHeroDied(Hero, Killer)` fires once on the server, and the hero calls `AHeroRTSGameMode::ReportKill`, which awards XP, respawns it at the town hall and checks for a winner. The hero never destroys itself. |
 
 All numbers are in Project Settings > Game > Warlord Combat (`UWarlordCombatSettings`, saved to
 `Config/DefaultGame.ini`).

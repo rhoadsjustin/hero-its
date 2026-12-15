@@ -14,6 +14,7 @@
 #include "Engine/StaticMesh.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -449,6 +450,13 @@ void AHeroCharacter::Die(AController* Killer)
 	bIsDead = true;
 	ApplyDeadState();
 	OnHeroDied.Broadcast(this, Killer);
+
+	// The game rules award XP, respawn the hero while its town hall stands, and check for a winner.
+	// They unpossess the body and set its life span, so the hero is never destroyed here.
+	if (AHeroRTSGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AHeroRTSGameMode>() : nullptr)
+	{
+		GameMode->ReportKill(this, Killer);
+	}
 }
 
 void AHeroCharacter::OnRep_IsDead()
