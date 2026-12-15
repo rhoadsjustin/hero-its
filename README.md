@@ -14,6 +14,17 @@ Unreal Engine 5 project for the hero-based RTS described in [HERO_RTS_HANDOFF.md
 
 A different engine version works too: right-click the `.uproject` > **Switch Unreal Engine version**.
 
+## Build in the cloud (Linux, no editor UI)
+
+Cloud sessions compile with Epic's Linux engine image (UE 5.8.4), so no local machine is needed.
+
+1. The environment needs `GHCR_TOKEN` (a classic GitHub token with `read:packages`, from an account
+   in the EpicGames GitHub org) and network access to `ghcr.io` and `pkg-containers.githubusercontent.com`.
+2. `scripts/cloud/install-engine.sh` unpacks the engine to `/opt/ue-rootfs` (about 24 GB download,
+   45 GB on disk, roughly 10 minutes). It is skipped if the engine is already there.
+3. `scripts/cloud/build.sh` compiles `HeroRTSEditor` and `HeroRTS`, then loads the project in a
+   headless editor and runs the `HeroRTS` automation tests.
+
 ## Controls (first version)
 
 | | Keyboard and mouse | Xbox controller |
