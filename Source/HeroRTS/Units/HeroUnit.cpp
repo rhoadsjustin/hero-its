@@ -6,6 +6,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Controller.h"
+#include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HeroRTS.h"
@@ -303,6 +304,12 @@ void AHeroUnit::Die(AController* Killer)
 
 	UE_LOG(LogHeroRTS, Log, TEXT("%s (team %d) died, killed by %s"), *GetName(), TeamId, *GetNameSafe(Killer));
 	OnUnitDied.Broadcast(this, Killer);
+
+	// Shared rule: every damageable actor reports its own death once, for XP and the win check.
+	if (AHeroRTSGameMode* GameMode = GetWorld()->GetAuthGameMode<AHeroRTSGameMode>())
+	{
+		GameMode->ReportKill(this, Killer);
+	}
 
 	ApplyDeadState();
 	DetachFromControllerPendingDestroy();

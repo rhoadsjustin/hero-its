@@ -16,7 +16,8 @@ public class HeroRTS : ModuleRules
 			"NetCore",
 			"AIModule",
 			"GameplayTasks",
-			"NavigationSystem"
+			"NavigationSystem",
+			"DeveloperSettings"
 		});
 
 		PublicIncludePaths.Add(ModuleDirectory);
