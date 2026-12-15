@@ -1,0 +1,144 @@
+#include "Misc/AutomationTest.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "Game/HeroRTSPlayerState.h"
+#include "Progression/HeroProgressionComponent.h"
+#include "Progression/HeroRTSMatchOutcome.h"
+#include "Progression/HeroRTSProgressionSettings.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeroRTSLevelForXPTest, "HeroRTS.Progression.LevelForXP",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FHeroRTSLevelForXPTest::RunTest(const FString& Parameters)
+{
+	const TArray<int32> Thresholds = { 100, 250, 450 };
+	TestEqual(TEXT("No XP is level 1"), UHeroRTSProgressionSettings::LevelForXP(0, Thresholds), 1);
+	TestEqual(TEXT("Just short stays level 1"), UHeroRTSProgressionSettings::LevelForXP(99, Thresholds), 1);
+	TestEqual(TEXT("Exactly the threshold levels up"), UHeroRTSProgressionSettings::LevelForXP(100, Thresholds), 2);
+	TestEqual(TEXT("Mid range"), UHeroRTSProgressionSettings::LevelForXP(300, Thresholds), 3);
+	TestEqual(TEXT("Capped at entries + 1"), UHeroRTSProgressionSettings::LevelForXP(100000, Thresholds), 4);
+	TestEqual(TEXT("No thresholds is always level 1"), UHeroRTSProgressionSettings::LevelForXP(500, TArray<int32>()), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeroRTSMatchOutcomeTest, "HeroRTS.Progression.WinCondition",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FHeroRTSMatchOutcomeTest::RunTest(const FString& Parameters)
+{
+	// Raze the enemy town hall, then kill the enemy hero.
+	{
+		FHeroRTSMatchOutcome Match;
+		Match.TownHallBuilt(0);
+		Match.TownHallBuilt(1);
+		TestEqual(TEXT("No winner at start"), Match.GetWinningTeam(), (int32)INDEX_NONE);
+
+		TestTrue(TEXT("Hero respawns while its town hall stands"), Match.HeroDied(1));
+		Match.HeroRespawned(1);
+		TestEqual(TEXT("Killing the hero alone does not win"), Match.GetWinningTeam(), (int32)INDEX_NONE);
+
+		TestTrue(TEXT("Last town hall reported as razed"), Match.TownHallDestroyed(1));
+		TestFalse(TEXT("Razing alone does not eliminate a living hero"), Match.IsEliminated(1));
+		TestEqual(TEXT("Razing alone does not win"), Match.GetWinningTeam(), (int32)INDEX_NONE);
+
+		TestFalse(TEXT("No respawn after the town hall falls"), Match.HeroDied(1));
+		TestTrue(TEXT("Team 1 is out"), Match.IsEliminated(1));
+		TestEqual(TEXT("Team 0 wins"), Match.GetWinningTeam(), 0);
+
+		Match.HeroRespawned(1);
+		TestTrue(TEXT("An eliminated hero stays dead"), Match.IsEliminated(1));
+	}
+
+	// Two town halls: both must fall.
+	{
+		FHeroRTSMatchOutcome Match;
+		Match.AddTeam(0);
+		Match.TownHallBuilt(1);
+		Match.TownHallBuilt(1);
+		TestFalse(TEXT("One of two razed is not the last"), Match.TownHallDestroyed(1));
+		TestTrue(TEXT("Still respawns"), Match.CanRespawn(1));
+		TestTrue(TEXT("Second one is the last"), Match.TownHallDestroyed(1));
+		TestFalse(TEXT("Extra destroy report changes nothing"), Match.TownHallDestroyed(1));
+	}
+
+	// The hero is dead when the town hall falls: no respawn left, the team is out.
+	{
+		FHeroRTSMatchOutcome Match;
+		Match.AddTeam(0);
+		Match.TownHallBuilt(1);
+		Match.HeroDied(1);
+		Match.TownHallDestroyed(1);
+		TestFalse(TEXT("Pending respawn is cancelled"), Match.CanRespawn(1));
+		TestEqual(TEXT("Team 0 wins"), Match.GetWinningTeam(), 0);
+	}
+
+	// A team that has not built a town hall yet still respawns.
+	{
+		FHeroRTSMatchOutcome Match;
+		Match.AddTeam(0);
+		Match.TownHallBuilt(1);
+		TestTrue(TEXT("Respawns before the first town hall"), Match.HeroDied(0));
+		TestFalse(TEXT("Not out"), Match.IsEliminated(0));
+	}
+
+	// A single team never wins by default.
+	{
+		FHeroRTSMatchOutcome Match;
+		Match.AddTeam(0);
+		TestEqual(TEXT("One team alone has no winner"), Match.GetWinningTeam(), (int32)INDEX_NONE);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeroRTSXPAndAgeTest, "HeroRTS.Progression.XPAndAge",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FHeroRTSXPAndAgeTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+	FWorldContext& Context = GEngine->CreateNewWorldContext(EWorldType::Game);
+	Context.SetCurrentWorld(World);
+
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	AHeroRTSPlayerState* PS = World->SpawnActor<AHeroRTSPlayerState>();
+	UHeroProgressionComponent* Progression = UHeroProgressionComponent::FindOrAdd(PS);
+	TestNotNull(TEXT("Progression added"), Progression);
+	TestTrue(TEXT("FindOrAdd returns the same component"), UHeroProgressionComponent::FindOrAdd(PS) == Progression);
+
+	if (PS && Progression && Settings->TotalXPForLevel.Num() >= 2)
+	{
+		int32 LevelBroadcasts = 0;
+		PS->OnHeroLevelChanged.AddLambda([&LevelBroadcasts](AHeroRTSPlayerState*) { ++LevelBroadcasts; });
+
+		Progression->AddXP(Settings->TotalXPForLevel[0] - 1);
+		TestEqual(TEXT("Still level 1"), PS->GetHeroLevel(), 1);
+		TestEqual(TEXT("Next level needs the first threshold"), Progression->GetXPForNextLevel(), Settings->TotalXPForLevel[0]);
+		Progression->AddXP(Settings->TotalXPForLevel[1]);
+		TestEqual(TEXT("Jumped to level 3"), PS->GetHeroLevel(), 3);
+		TestEqual(TEXT("One level change broadcast"), LevelBroadcasts, 1);
+		Progression->AddXP(-50);
+		TestEqual(TEXT("Negative XP ignored"), Progression->GetXP(), Settings->TotalXPForLevel[0] - 1 + Settings->TotalXPForLevel[1]);
+
+		const FResourceAmount Cost = Settings->Age2Cost;
+		TestFalse(TEXT("Cannot buy Age 2 while broke"), Progression->TryAdvanceAge());
+		TestEqual(TEXT("Still Age 1"), PS->GetFactionAge(), EFactionAge::Age1);
+
+		PS->AddResources(FResourceAmount(Cost.Wood + 5, Cost.Stone));
+		TestTrue(TEXT("Age 2 bought"), Progression->TryAdvanceAge());
+		TestEqual(TEXT("Now Age 2"), PS->GetFactionAge(), EFactionAge::Age2);
+		TestEqual(TEXT("Wood spent"), PS->GetResources().Wood, 5);
+		TestEqual(TEXT("Stone spent"), PS->GetResources().Stone, 0);
+
+		PS->AddResources(FResourceAmount(100000, 100000));
+		TestFalse(TEXT("No age past Age 2 in milestone 1"), Progression->TryAdvanceAge());
+		TestEqual(TEXT("Stays Age 2"), PS->GetFactionAge(), EFactionAge::Age2);
+	}
+
+	GEngine->DestroyWorldContext(World);
+	World->DestroyWorld(false);
+	return true;
+}
+
+#endif

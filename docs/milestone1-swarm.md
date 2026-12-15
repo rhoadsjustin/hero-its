@@ -13,6 +13,9 @@ only through the shared contract below. Change the contract in its own small PR,
 | Hero level | `AHeroRTSPlayerState::SetHeroLevel`, `OnHeroLevelChanged` | Progression sets it; army reads it for the cap |
 | Team | `AHeroRTSPlayerState::GetTeamId` | Units and buildings copy the owner's team id |
 | Damage | `UGameplayStatics::ApplyDamage` / `AActor::TakeDamage` | Every damageable actor (hero, unit, building, dummy) handles `TakeDamage`, so combat, units and towers need no shared header |
+| Deaths | `AHeroRTSGameMode::ReportKill(Victim, Killer)` | Call once when health reaches zero, with the `EventInstigator` from `TakeDamage` as Killer. It gives hero XP, handles hero respawn and runs the win check. Heroes and town halls that are simply destroyed are caught anyway |
+| Town halls | `AHeroRTSGameMode::RegisterTownHall(Actor, TeamId)` | Buildings calls it when a town hall is finished. The hero respawns in front of it while it stands |
+| Match result | `AHeroRTSGameState::GetWinningTeam`, `OnMatchStateChanged` | Read-only for the HUD |
 
 ## Pieces
 
