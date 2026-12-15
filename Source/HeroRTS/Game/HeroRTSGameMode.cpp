@@ -1,5 +1,6 @@
 #include "Game/HeroRTSGameMode.h"
 
+#include "Economy/ResourceHUD.h"
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -13,6 +14,7 @@ AHeroRTSGameMode::AHeroRTSGameMode()
 	PlayerControllerClass = AHeroPlayerController::StaticClass();
 	PlayerStateClass = AHeroRTSPlayerState::StaticClass();
 	GameStateClass = AHeroRTSGameState::StaticClass();
+	HUDClass = AResourceHUD::StaticClass();
 }
 
 bool AHeroRTSGameMode::CanChangeViewMode(const AHeroPlayerController* Controller, EHeroViewMode NewMode) const
