@@ -6,9 +6,15 @@
 #include "HeroRTSPlayerState.generated.h"
 
 /**
- * Replicated, per-player state. Later home of wood, stone, faction age and hero level.
- * Only the server writes to it; clients react through OnRep functions.
+ * Replicated, per-player state: view mode, resources, faction age, hero level and team.
+ * Only the server writes to it; clients react through OnRep functions and the delegates below,
+ * which fire on the server and on every client.
+ *
+ * Shared contract for milestone 1 work: economy adds resources, buildings/units/ages spend them
+ * with TrySpend, progression sets age and hero level, and anything that cares listens to the delegates.
  */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeroRTSPlayerStateChanged, AHeroRTSPlayerState*);
+
 UCLASS()
 class HERORTS_API AHeroRTSPlayerState : public APlayerState
 {
@@ -25,6 +31,47 @@ public:
 	/** Server only. Sets the view mode and tells the owning player's controller. */
 	void SetViewMode(EHeroViewMode NewMode);
 
+	// --- Resources ---
+
+	UFUNCTION(BlueprintPure, Category = "Resources")
+	FResourceAmount GetResources() const { return Resources; }
+
+	UFUNCTION(BlueprintPure, Category = "Resources")
+	bool CanAfford(const FResourceAmount& Cost) const { return Cost.CoveredBy(Resources); }
+
+	/** Server only. Adds gathered resources (negative amounts are ignored). */
+	void AddResources(const FResourceAmount& Amount);
+
+	/** Server only. Deducts Cost if affordable. Returns false and changes nothing otherwise. */
+	bool TrySpend(const FResourceAmount& Cost);
+
+	// --- Faction age and hero level ---
+
+	UFUNCTION(BlueprintPure, Category = "Progression")
+	EFactionAge GetFactionAge() const { return FactionAge; }
+
+	/** Server only. */
+	void SetFactionAge(EFactionAge NewAge);
+
+	UFUNCTION(BlueprintPure, Category = "Progression")
+	int32 GetHeroLevel() const { return HeroLevel; }
+
+	/** Server only. Level starts at 1. */
+	void SetHeroLevel(int32 NewLevel);
+
+	// --- Team ---
+
+	/** Which side this player is on. Units and buildings copy it so friend-or-foe checks agree. */
+	UFUNCTION(BlueprintPure, Category = "Team")
+	uint8 GetTeamId() const { return TeamId; }
+
+	/** Server only. */
+	void SetTeamId(uint8 NewTeamId);
+
+	FOnHeroRTSPlayerStateChanged OnResourcesChanged;
+	FOnHeroRTSPlayerStateChanged OnFactionAgeChanged;
+	FOnHeroRTSPlayerStateChanged OnHeroLevelChanged;
+
 protected:
 	/**
 	 * Replicated to everyone, not just the owner. GUESS: other players (and later the AI)
@@ -35,6 +82,27 @@ protected:
 
 	UFUNCTION()
 	void OnRep_ViewMode();
+
+	UPROPERTY(ReplicatedUsing = OnRep_Resources, BlueprintReadOnly, Category = "Resources")
+	FResourceAmount Resources;
+
+	UPROPERTY(ReplicatedUsing = OnRep_FactionAge, BlueprintReadOnly, Category = "Progression")
+	EFactionAge FactionAge = EFactionAge::Age1;
+
+	UPROPERTY(ReplicatedUsing = OnRep_HeroLevel, BlueprintReadOnly, Category = "Progression")
+	int32 HeroLevel = 1;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Team")
+	uint8 TeamId = 0;
+
+	UFUNCTION()
+	void OnRep_Resources() { OnResourcesChanged.Broadcast(this); }
+
+	UFUNCTION()
+	void OnRep_FactionAge() { OnFactionAgeChanged.Broadcast(this); }
+
+	UFUNCTION()
+	void OnRep_HeroLevel() { OnHeroLevelChanged.Broadcast(this); }
 
 	void NotifyOwningController();
 };
