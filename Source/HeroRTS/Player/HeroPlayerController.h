@@ -6,6 +6,7 @@
 #include "HeroPlayerController.generated.h"
 
 class ACommandViewCamera;
+class UArmyCommandComponent;
 class AHeroCharacter;
 class UInputAction;
 class UInputMappingContext;
@@ -45,6 +46,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "View Mode")
 	bool IsInCommandView() const { return GetViewMode() == EHeroViewMode::Command; }
 
+	UArmyCommandComponent* GetArmyCommand() const { return ArmyCommand; }
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void OnPossess(APawn* InPawn) override;
@@ -54,13 +57,6 @@ protected:
 
 	UFUNCTION(Server, Reliable)
 	void ServerRequestViewMode(EHeroViewMode NewMode);
-
-	/**
-	 * STUB: right-click in command view. Validates on the server and logs for now.
-	 * Units and their move/attack orders come with milestone 1 task 6.
-	 */
-	UFUNCTION(Server, Reliable)
-	void ServerIssueOrderAt(FVector_NetQuantize Location);
 
 	// --- Input handlers ---
 
@@ -102,6 +98,10 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandRotateAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandSelectAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandOrderAction;
+
+	/** Army selection and orders from command view. */
+	UPROPERTY(VisibleAnywhere, Category = "Army")
+	TObjectPtr<UArmyCommandComponent> ArmyCommand;
 
 	// --- Command view state (local) ---
 
