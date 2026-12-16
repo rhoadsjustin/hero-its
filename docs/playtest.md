@@ -14,22 +14,26 @@ exists when `-HeroPlaytest` is on the command line, and is compiled out of shipp
 
 ## What the bot does
 
-1. Places the town hall, then the barracks and tower when it can afford them (command view, Tab).
-2. Trains units with the T key up to the army cap.
-3. Walks the hero to the target dummies and attacks with left click for XP.
-4. Sends three enemy units into the base and watches the tower and army deal with them.
-5. Kills its own hero once and checks the respawn at the town hall.
-6. Buys Age 2, then attacks: army ordered onto the enemy town hall, War Cry (F), Shield Bash (Q) on the
-   enemy hero, until the game declares a winner.
+1. Checks the match can start on its own: the starting stockpile pays for a town hall and the map has
+   resource nodes (the game lays some out when the map has none). Fails with `FAIL_CANNOT_START` if not.
+2. Places the town hall (the starting workers come with it), then the barracks and tower when it can
+   afford them (command view, Tab).
+3. Trains workers with V and units with T, up to the army cap.
+4. Walks the hero to the target dummies and attacks with left click for XP (dummies stop giving XP at
+   hero level 2), and fights raiders that come near the base.
+5. Watches the enemy's first attack wave hit the base and the tower and army deal with it.
+6. Kills its own hero once and checks the respawn at the town hall.
+7. Buys Age 2 with U, then attacks: the army clears the enemy's defenders, then the enemy town hall;
+   War Cry (F), Shield Bash (Q) on the enemy hero, until the game declares a winner.
 
-Real key presses go through `APlayerController::InputKey` (Tab, T, left click, Q, F). Placing buildings and
-ordering units call the functions a click ends in, because there is no cursor without a display.
+Real key presses go through `APlayerController::InputKey` (Tab, T, V, U, left click, Q, F). Placing
+buildings and ordering units call the functions a click ends in, because there is no cursor without a
+display.
 
 ## Scaffolding
 
 Things the game can't do yet are done directly and logged as `SCAFFOLD`, so the report tells them apart:
-the starting stockpile for the town hall, resource nodes (the template map has none), five workers (nothing
-trains them, and they can't be selected), buying Age 2 (no key or button), the enemy raid, and the hero death.
+a larger floor if the map's is too small, and the hero death for the respawn check.
 
 ## Output
 

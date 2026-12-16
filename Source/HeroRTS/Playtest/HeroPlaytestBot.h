@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Game/HeroRTSTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "HeroPlaytestBot.generated.h"
 
@@ -13,6 +14,7 @@ class AHeroTownHall;
 class AHeroUnit;
 class AHeroWorker;
 class AProgressionStandIn;
+class AEnemyCommander;
 class ACameraActor;
 class UBuildingPlacementComponent;
 
@@ -22,10 +24,10 @@ class UBuildingPlacementComponent;
  *
  *   UnrealEditor-Cmd HeroRTS.uproject -game -nullrhi -HeroPlaytest -benchmark -fps=30
  *
- * It presses the real keys where the game has a binding (Tab, T, left click, Q, F) and calls the
- * same functions a click ends in where it needs a cursor position (placing buildings, ordering
- * units). Anything the game cannot do yet (start workers, resource nodes, buy Age 2) is done
- * directly and logged as SCAFFOLD, so the report can tell the two apart.
+ * It presses the real keys where the game has a binding (Tab, T, V, U, left click, Q, F) and calls
+ * the same functions a click ends in where it needs a cursor position (placing buildings, ordering
+ * units). Anything the game cannot do yet is done directly and logged as SCAFFOLD, so the report
+ * can tell the two apart.
  *
  * Every line it writes starts with "PLAYTEST|" for scripts/cloud/playtest.sh to collect.
  */
@@ -52,8 +54,6 @@ protected:
 	// --- Setup scaffolding ---
 	void SetupScenario();
 	void EnsureGround();
-	void SpawnResourceNodes();
-	void SpawnWorkers(int32 Count);
 
 	// --- Decisions (a few times a second) ---
 	void Think();
@@ -75,6 +75,9 @@ protected:
 	bool WantsCommandView() const;
 	AHeroCharacter* GetHero() const;
 	AProgressionStandIn* FindNearestAliveDummy() const;
+	AHeroUnit* FindNearestEnemyUnit(const FVector& Around, float Radius) const;
+	bool WantsWorker() const;
+	bool WantsAge() const;
 	int32 CountMine(UClass* Class) const;
 	void Event(const TCHAR* Name, const FString& Details = FString());
 	void TakeShot(const TCHAR* Label);
@@ -96,6 +99,8 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<AHeroBarracks> MyBarracks;
 	UPROPERTY(Transient) TObjectPtr<AActor> HeroTarget;
 	UPROPERTY(Transient) TObjectPtr<AActor> PendingArmyGoal;
+	UPROPERTY(Transient) TObjectPtr<AActor> LastArmyGoal;
+	UPROPERTY(Transient) TObjectPtr<AEnemyCommander> Commander;
 	UPROPERTY(Transient) TArray<TObjectPtr<AHeroUnit>> Raiders;
 
 	FVector StartLocation = FVector::ZeroVector;
@@ -148,11 +153,16 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<AActor> SavedViewTarget;
 	bool bClickCheckDone = false;
 	float ClickCheckAt = -1.f;
-	int32 ClickCheckCombo = 0;
+	double ClickCheckSwingTime = 0.0;
 	float WarCryPressedAt = -1.f;
 	float BashPressedAt = -1.f;
 	bool bBashSeen = false;
 	int32 BashPresses = 0;
+	int32 WorkerPresses = 0;
+	float AgeKeyPressedAt = -1.f;
+	int32 AgeKeyFailures = 0;
+	FResourceAmount AgeCostBefore;
+	float RaidStartTime = -1.f;
 };
 
 /** Spawns the playtest bot when the game starts with -HeroPlaytest. */

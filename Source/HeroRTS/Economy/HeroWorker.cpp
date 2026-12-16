@@ -215,9 +215,28 @@ void AHeroWorker::StepGather(float DeltaSeconds)
 
 bool AHeroWorker::PickNode()
 {
-	if (!TargetNode.IsValid() || TargetNode->IsDepleted())
+	if (TargetNode.IsValid() && !TargetNode->IsDepleted())
 	{
-		TargetNode = AResourceNode::FindNearest(GetWorld(), GetActorLocation(), WorkingResource, false, SearchRadius);
+		return true;
+	}
+	// Same resource nearby first; then the same resource anywhere; then whatever is left, so a
+	// worker whose patch ran out moves on instead of standing idle.
+	UWorld* World = GetWorld();
+	AResourceNode* Node = AResourceNode::FindNearest(World, GetActorLocation(), WorkingResource, false, SearchRadius);
+	if (!Node)
+	{
+		Node = AResourceNode::FindNearest(World, GetActorLocation(), WorkingResource, false, UE_BIG_NUMBER);
+	}
+	if (!Node)
+	{
+		Node = AResourceNode::FindNearest(World, GetActorLocation(), WorkingResource, true, UE_BIG_NUMBER);
+	}
+	TargetNode = Node;
+	if (Node && Node->GetResourceType() != WorkingResource)
+	{
+		UE_LOG(LogHeroRTS, Verbose, TEXT("%s: no %s left, switching to %s"), *GetName(),
+			*UEnum::GetValueAsString(WorkingResource), *UEnum::GetValueAsString(Node->GetResourceType()));
+		WorkingResource = Node->GetResourceType();
 	}
 	return TargetNode.IsValid();
 }
@@ -284,9 +303,39 @@ void AHeroWorker::MoveTowards(const AActor* Target)
 
 	if (bSteerDirectly)
 	{
-		// GUESS: without a navmesh (or when a path fails) walk straight at the target.
+		// GUESS: without a navmesh (or when a path fails) walk straight at the target. When that
+		// walks into something (a building in the way), sidestep at an angle for a moment so the
+		// worker slides around it instead of pushing against the wall forever.
 		const FVector ToTarget = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-		AddMovementInput(ToTarget, 1.f);
+		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f;
+		FVector Dir = ToTarget;
+		if (DetourTime > 0.f)
+		{
+			DetourTime -= Dt;
+			Dir = DetourDir;
+		}
+		else if (GetVelocity().Size2D() < 30.f)
+		{
+			StuckTime += Dt;
+			if (StuckTime > 0.5f)
+			{
+				StuckTime = 0.f;
+				DetourTime = 1.2f;
+				// Keep sliding the same way round, so the worker clears the corner instead of
+				// rocking back and forth; give up on that side after a few tries (a dead end).
+				if (++DetourCount % 5 == 0)
+				{
+					DetourSide = -DetourSide;
+				}
+				DetourDir = ToTarget.RotateAngleAxis(75.f * DetourSide, FVector::UpVector);
+				Dir = DetourDir;
+			}
+		}
+		else
+		{
+			StuckTime = 0.f;
+		}
+		AddMovementInput(Dir, 1.f);
 	}
 }
 
@@ -310,5 +359,8 @@ void AHeroWorker::SetWorkerState(EWorkerState NewState)
 		WorkerState = NewState;
 		// Each leg is a new move; forget the old goal so MoveTowards issues a fresh request.
 		MoveGoal.Reset();
+		DetourCount = 0;
+		DetourTime = 0.f;
+		StuckTime = 0.f;
 	}
 }

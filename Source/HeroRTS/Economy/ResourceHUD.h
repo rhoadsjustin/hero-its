@@ -32,6 +32,12 @@ public:
 	/** The line drawn on screen, e.g. "Wood 120   Stone 40". */
 	FString GetCountsText() const;
 
+	/** Second line: age, hero level and XP, army and workers. */
+	FString GetStatusText() const;
+
+	/** Command view key help, including the Age 2 price. Empty in third person. */
+	FString GetCommandHelpText() const;
+
 private:
 	void HandleResourcesChanged(AHeroRTSPlayerState* PlayerState);
 	void Unbind();

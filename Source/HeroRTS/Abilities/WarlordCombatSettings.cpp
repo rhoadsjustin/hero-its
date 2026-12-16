@@ -9,6 +9,7 @@ UWarlordCombatSettings::UWarlordCombatSettings()
 	Age1Weapon.Range = 200.f;
 	Age1Weapon.ArcDegrees = 90.f;
 	Age1Weapon.MaxTargets = 1;
+	Age1Weapon.BuildingDamageMultiplier = 0.3f;
 
 	Age2Weapon.DisplayName = NSLOCTEXT("Warlord", "Age2Weapon", "Steel War Axe and Kite Shield");
 	Age2Weapon.ComboDamage = {55.f, 55.f, 85.f};
@@ -17,6 +18,7 @@ UWarlordCombatSettings::UWarlordCombatSettings()
 	Age2Weapon.Range = 230.f;
 	Age2Weapon.ArcDegrees = 150.f;
 	Age2Weapon.MaxTargets = 4;
+	Age2Weapon.BuildingDamageMultiplier = 0.3f;
 }
 
 const FWarlordWeaponStats& UWarlordCombatSettings::GetWeaponForAge(EFactionAge Age) const

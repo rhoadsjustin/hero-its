@@ -8,7 +8,9 @@
 #include "Abilities/WarlordStunComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "Abilities/WarlordCombatSettings.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Hero/HeroCharacter.h"
 #include "GameFramework/Pawn.h"
 #include "GenericTeamAgentInterface.h"
 
@@ -216,4 +218,10 @@ float UWarlordCombatLibrary::GetOutgoingDamageMultiplier(const AActor* Attacker)
 {
 	const UWarCryBuffComponent* Buff = Attacker ? Attacker->FindComponentByClass<UWarCryBuffComponent>() : nullptr;
 	return Buff ? Buff->GetMultiplier() : 1.f;
+}
+
+float UWarlordCombatLibrary::GetBuildingDamageMultiplier(const AActor* DamageCauser)
+{
+	const AHeroCharacter* Hero = Cast<AHeroCharacter>(DamageCauser);
+	return Hero ? FMath::Max(0.f, Hero->GetCurrentWeaponStats().BuildingDamageMultiplier) : 1.f;
 }

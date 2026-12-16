@@ -511,6 +511,8 @@ void AHeroCharacter::BuildCombatInput()
 
 	// GUESS: keyboard and mouse: left click attack, hold right click block, Q Shield Bash, F War Cry.
 	// Xbox pad: X attack, hold LT block, RB Shield Bash, Y War Cry.
+	// Third person only: SetCombatInputActive takes this context away in command view, where the
+	// same buttons select, order and train.
 	CombatContext = NewObject<UInputMappingContext>(this, TEXT("IMC_WarlordCombat"));
 	CombatContext->MapKey(AttackAction, EKeys::LeftMouseButton);
 	CombatContext->MapKey(AttackAction, EKeys::Gamepad_FaceButton_Left);
@@ -524,15 +526,44 @@ void AHeroCharacter::BuildCombatInput()
 
 void AHeroCharacter::NotifyControllerChanged()
 {
+	// A player who leaves this body (death, then a fresh hero at respawn) must not keep its
+	// combat bindings: they would map the same keys to this dead hero's actions and swallow
+	// them before the new hero's bindings see them.
+	if (const APlayerController* OldPC = Cast<APlayerController>(PreviousController))
+	{
+		const ULocalPlayer* LocalPlayer = OldPC->GetLocalPlayer();
+		UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+		if (Subsystem && CombatContext)
+		{
+			Subsystem->RemoveMappingContext(CombatContext);
+		}
+	}
+
 	Super::NotifyControllerChanged();
 
 	BuildCombatInput();
-	if (const APlayerController* PC = Cast<APlayerController>(Controller))
+	SetCombatInputActive(!IsCommandViewActive());
+}
+
+void AHeroCharacter::SetCombatInputActive(bool bActive)
+{
+	BuildCombatInput();
+	const APlayerController* PC = Cast<APlayerController>(Controller);
+	const ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+	if (!Subsystem || !CombatContext)
 	{
-		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
-		{
-			Subsystem->AddMappingContext(CombatContext, CombatContextPriority);
-		}
+		return;
+	}
+	if (bActive && !Subsystem->HasMappingContext(CombatContext))
+	{
+		Subsystem->AddMappingContext(CombatContext, CombatContextPriority);
+	}
+	else if (!bActive && Subsystem->HasMappingContext(CombatContext))
+	{
+		// A block held while switching views still ends.
+		ReleaseAbilityInput(EWarlordAbilityInput::Block);
+		Subsystem->RemoveMappingContext(CombatContext);
 	}
 }
 

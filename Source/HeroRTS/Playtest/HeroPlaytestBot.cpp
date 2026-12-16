@@ -34,6 +34,7 @@
 #include "Misc/CommandLine.h"
 #include "Player/HeroPlayerController.h"
 #include "Progression/HeroProgressionComponent.h"
+#include "Progression/EnemyCommander.h"
 #include "Progression/HeroRTSProgressionSettings.h"
 #include "Progression/ProgressionStandIns.h"
 #include "Units/ArmyCommandComponent.h"
@@ -324,18 +325,27 @@ void AHeroPlaytestBot::SetupScenario()
 
 	EnsureGround();
 
-	// SCAFFOLD: the player starts with nothing and the town hall costs wood and stone, so a
-	// stockpile for it is granted. Without it the match cannot start.
+	// The match must start unaided: the town hall must be affordable and there must be resources.
 	const FResourceAmount TownHallCost = AHeroBuilding::GetCostOf(AHeroTownHall::StaticClass());
-	if (!PS->CanAfford(TownHallCost))
+	Event(TEXT("StartCheck"), FString::Printf(TEXT("can_afford_town_hall=%s resource_nodes=%d"),
+		PS->CanAfford(TownHallCost) ? TEXT("yes") : TEXT("NO"), Nodes));
+	if (!PS->CanAfford(TownHallCost) || Nodes == 0)
 	{
-		FResourceAmount Grant;
-		Grant.Wood = FMath::Max(0, TownHallCost.Wood - PS->GetResources().Wood);
-		Grant.Stone = FMath::Max(0, TownHallCost.Stone - PS->GetResources().Stone);
-		PS->AddResources(Grant);
-		Event(TEXT("SCAFFOLD"), FString::Printf(TEXT("granted %s to afford the town hall (player starts with none)"), *Res(Grant)));
+		Event(TEXT("BUG"), TEXT("the match cannot start without help"));
+		Finish(TEXT("FAIL_CANNOT_START"));
+		return;
 	}
-	SpawnResourceNodes();
+	for (TActorIterator<AResourceNode> It(World); It; ++It)
+	{
+		UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|ENT|ResourceNode_%s|%.0f|%.0f|%.0f|amount=%d"),
+			It->GetResourceType() == EHeroResource::Wood ? TEXT("Wood") : TEXT("Stone"),
+			It->GetActorLocation().X, It->GetActorLocation().Y, It->GetActorLocation().Z, It->GetRemaining());
+	}
+	for (TActorIterator<AEnemyCommander> It(World); It; ++It) { Commander = *It; }
+	if (!Commander)
+	{
+		Event(TEXT("BUG"), TEXT("no enemy commander: the enemy will never attack"));
+	}
 }
 
 void AHeroPlaytestBot::EnsureGround()
@@ -380,81 +390,6 @@ void AHeroPlaytestBot::EnsureGround()
 		Floor->GetStaticMeshComponent()->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 		Event(TEXT("SCAFFOLD"), FString::Printf(TEXT("added a 150x150 m floor at z=%.0f (map floor too small)"), FloorZ));
 	}
-}
-
-void AHeroPlaytestBot::SpawnResourceNodes()
-{
-	UWorld* World = GetWorld();
-	// SCAFFOLD: the map has no resource nodes. Wood behind the base, stone to the sides.
-	const FVector Base = StartLocation + FVector(-1400.f, 0.f, 0.f);
-	struct FSpot { FVector Offset; EHeroResource Type; };
-	const TArray<FSpot> Spots = {
-		{ FVector(-900, -600, 0), EHeroResource::Wood }, { FVector(-900, -200, 0), EHeroResource::Wood },
-		{ FVector(-900, 200, 0), EHeroResource::Wood }, { FVector(-900, 600, 0), EHeroResource::Wood },
-		{ FVector(-1200, 0, 0), EHeroResource::Wood },
-		{ FVector(0, -1300, 0), EHeroResource::Stone }, { FVector(400, -1300, 0), EHeroResource::Stone },
-		{ FVector(0, 1300, 0), EHeroResource::Stone }, { FVector(400, 1300, 0), EHeroResource::Stone },
-	};
-	int32 Wood = 0, Stone = 0;
-	for (const FSpot& Spot : Spots)
-	{
-		FVector At = Base + Spot.Offset;
-		FHitResult Hit;
-		if (World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 3000), At - FVector(0, 0, 5000), ECC_Visibility))
-		{
-			At.Z = Hit.ImpactPoint.Z + 50.f;
-		}
-		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		AResourceNode* Node = World->SpawnActorDeferred<AResourceNode>(AResourceNode::StaticClass(), FTransform(At), nullptr, nullptr,
-			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		if (Node)
-		{
-			Node->SetResourceType(Spot.Type);
-			UGameplayStatics::FinishSpawningActor(Node, FTransform(At));
-			(Spot.Type == EHeroResource::Wood ? Wood : Stone) += Node->GetRemaining();
-			UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|ENT|ResourceNode_%s|%.0f|%.0f|%.0f|amount=%d"),
-				Spot.Type == EHeroResource::Wood ? TEXT("Wood") : TEXT("Stone"), At.X, At.Y, At.Z, Node->GetRemaining());
-		}
-	}
-	Event(TEXT("SCAFFOLD"), FString::Printf(TEXT("spawned resource nodes holding wood=%d stone=%d (map has none)"), Wood, Stone));
-}
-
-void AHeroPlaytestBot::SpawnWorkers(int32 Count)
-{
-	UWorld* World = GetWorld();
-	if (!MyTownHall)
-	{
-		return;
-	}
-	// SCAFFOLD: nothing trains workers yet, so the bot hands the player a starting crew.
-	TArray<AResourceNode*> Wood, Stone;
-	for (TActorIterator<AResourceNode> It(World); It; ++It)
-	{
-		(It->GetResourceType() == EHeroResource::Wood ? Wood : Stone).Add(*It);
-	}
-	const FVector Back = (StartLocation - EnemyBase).GetSafeNormal2D();
-	for (int32 i = 0; i < Count; ++i)
-	{
-		const FVector At = MyTownHall->GetActorLocation() + Back * 800.f + FVector(0, (i - Count / 2) * 150.f, 50.f);
-		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		AHeroWorker* Worker = World->SpawnActor<AHeroWorker>(AHeroWorker::StaticClass(), At, FRotator::ZeroRotator, Params);
-		if (!Worker)
-		{
-			Event(TEXT("BUG"), TEXT("worker failed to spawn"));
-			continue;
-		}
-		Worker->SetOwningPlayer(PS);
-		// SCAFFOLD: workers cannot be selected in command view yet, so the split is set directly.
-		// Three on wood, the rest on stone.
-		TArray<AResourceNode*>& Pool = i < 3 ? Wood : Stone;
-		if (Pool.Num() > 0)
-		{
-			Worker->OrderGather(Pool[i % Pool.Num()]);
-		}
-	}
-	Event(TEXT("SCAFFOLD"), FString::Printf(TEXT("spawned %d workers (3 wood, %d stone); nothing trains workers yet"), Count, Count - 3));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -529,7 +464,7 @@ bool AHeroPlaytestBot::WantsCommandView() const
 	{
 		return false;
 	}
-	if (!bTownHallPlaced || PendingArmyGoal)
+	if (!bTownHallPlaced || PendingArmyGoal || WantsWorker() || WantsAge())
 	{
 		return true;
 	}
@@ -659,7 +594,14 @@ void AHeroPlaytestBot::ThinkEconomy()
 			bTownHallPlaced = TryPlace(0, TEXT("TownHall"), StartLocation + Back * 900.f);
 			if (bTownHallPlaced)
 			{
-				SpawnWorkers(5);
+				int32 Workers = 0;
+				FString Jobs;
+				for (TActorIterator<AHeroWorker> It(World); It; ++It)
+				{
+					++Workers;
+					Jobs += It->GetWorkingResource() == EHeroResource::Wood ? TEXT("wood ") : TEXT("stone ");
+				}
+				Event(TEXT("StartingWorkers"), FString::Printf(TEXT("%d workers came with the town hall: %s"), Workers, *Jobs));
 			}
 			else
 			{
@@ -675,6 +617,13 @@ void AHeroPlaytestBot::ThinkEconomy()
 		else if (bBarracksPlaced && !bTowerPlaced && PS->CanAfford(AHeroBuilding::GetCostOf(AHeroTower::StaticClass())))
 		{
 			bTowerPlaced = TryPlace(2, TEXT("Tower"), StartLocation - Side * 700.f - Back * 300.f);
+		}
+
+		// Train workers with the V key: a few straight away, more once the barracks stands.
+		if (WantsWorker() && QueuedKeys.Num() == 0)
+		{
+			++WorkerPresses;
+			PressKey(EKeys::V);
 		}
 
 		// Train with the T key while the barracks is idle and the army has room.
@@ -708,25 +657,59 @@ void AHeroPlaytestBot::ThinkEconomy()
 		}
 	}
 
-	// Age 2. There is no key or button for it yet, so the bot calls the server request a UI
-	// button would call (SCAFFOLD), as soon as the barracks and tower are up and it can afford it.
-	if (!bAgeBought && bBarracksPlaced && bTowerPlaced)
+	// Age 2 with the U key (command view), as soon as the barracks and tower are up and it is affordable.
+	if (!bAgeBought && AgeKeyPressedAt >= 0.f && Now() - AgeKeyPressedAt > 0.3f)
 	{
-		UHeroProgressionComponent* Progression = UHeroProgressionComponent::Find(PS);
-		if (Progression && Progression->CanAdvanceAge())
+		if (PS->GetFactionAge() == EFactionAge::Age2)
 		{
-			const FResourceAmount Before = PS->GetResources();
-			Progression->ServerRequestAdvanceAge();
-			if (PS->GetFactionAge() == EFactionAge::Age2)
-			{
-				bAgeBought = true;
-				Milestones.Add(TEXT("Age2"), Now());
-				const AHeroCharacter* Hero = GetHero();
-				Event(TEXT("Age2"), FString::Printf(TEXT("bought (no key or button exists; called ServerRequestAdvanceAge) %s -> %s weapon_age=%s level=%d"),
-					*Res(Before), *Res(PS->GetResources()), Hero ? AgeName(Hero->GetWeaponAge()) : TEXT("?"), PS->GetHeroLevel()));
-			}
+			bAgeBought = true;
+			Milestones.Add(TEXT("Age2"), Now());
+			const AHeroCharacter* Hero = GetHero();
+			Event(TEXT("Age2"), FString::Printf(TEXT("bought with the U key: %s -> %s weapon_age=%s level=%d"),
+				*Res(AgeCostBefore), *Res(PS->GetResources()), Hero ? AgeName(Hero->GetWeaponAge()) : TEXT("?"), PS->GetHeroLevel()));
 		}
+		else if (++AgeKeyFailures == 3)
+		{
+			Event(TEXT("BUG"), TEXT("pressed U three times with enough resources and the age did not change"));
+		}
+		AgeKeyPressedAt = -1.f;
 	}
+	if (WantsAge() && PC->IsInCommandView() && QueuedKeys.Num() == 0 && AgeKeyPressedAt < 0.f)
+	{
+		AgeCostBefore = PS->GetResources();
+		AgeKeyPressedAt = Now();
+		PressKey(EKeys::U);
+	}
+}
+
+bool AHeroPlaytestBot::WantsAge() const
+{
+	if (bAgeBought || !bBarracksPlaced || !bTowerPlaced || AgeKeyFailures >= 3)
+	{
+		return false;
+	}
+	const UHeroProgressionComponent* Progression = UHeroProgressionComponent::Find(PS);
+	return Progression && Progression->CanAdvanceAge();
+}
+
+bool AHeroPlaytestBot::WantsWorker() const
+{
+	if (!MyTownHall || MyTownHall->IsDestroyed() || MyTownHall->GetWorkerQueueLength() > 0)
+	{
+		return false;
+	}
+	const int32 Workers = AHeroTownHall::CountWorkers(GetWorld(), PS->GetTeamId());
+	const FResourceAmount Cost = MyTownHall->GetWorkerCost();
+	// A few at once; more after the barracks, keeping enough back for it first.
+	if (Workers < 5)
+	{
+		return PS->CanAfford(Cost);
+	}
+	if (Workers < 8 && bBarracksPlaced)
+	{
+		return PS->CanAfford(FResourceAmount(Cost.Wood + 50, Cost.Stone));
+	}
+	return false;
 }
 
 void AHeroPlaytestBot::ThinkTests()
@@ -735,27 +718,25 @@ void AHeroPlaytestBot::ThinkTests()
 	AHeroRTSGameMode* GM = World->GetAuthGameMode<AHeroRTSGameMode>();
 	UArmySubsystem* Army = World->GetSubsystem<UArmySubsystem>();
 
-	// 1. A small enemy raid on the base once the tower stands and two units are trained:
-	//    does the tower shoot, does the army fight back on its own, does XP come in?
-	if (!bRaidSpawned && bTowerPlaced && Army && Army->GetArmySize(PS) >= 2)
+	// 1. The enemy's first attack wave: does it come, does the tower shoot, does the army fight
+	//    back on its own, does XP come in?
+	if (!bRaidSpawned && Commander && Commander->GetWavesLaunched() > 0)
 	{
 		bRaidSpawned = true;
-		AHeroTower* Tower = nullptr;
-		for (TActorIterator<AHeroTower> It(World); It; ++It) { Tower = *It; }
-		const FVector Toward = (EnemyBase - StartLocation).GetSafeNormal2D();
-		const FVector At = (Tower ? Tower->GetActorLocation() : StartLocation) + Toward * 1100.f + FVector(0, 0, 100);
-		for (int32 i = 0; i < 3; ++i)
+		RaidStartTime = Now();
+		Milestones.Add(TEXT("RaidStart"), Now());
+		for (AHeroUnit* Unit : Commander->GetAttackers())
 		{
-			AHeroUnit* Unit = Army->SpawnUnitForTeam(1, AHeroUnit::StaticClass(), FTransform(At + FVector(0, i * 150.f, 0)));
-			if (Unit)
-			{
-				Raiders.Add(Unit);
-				// Raiders walk into the base and stand there, so they pick their own fights
-				// (idle units hit back at whoever damages them).
-				Unit->OrderMove(StartLocation + FVector(0, -200.f + i * 150.f, 0));
-			}
+			Raiders.Add(Unit);
 		}
-		Event(TEXT("RaidStart"), FString::Printf(TEXT("SCAFFOLD: %d enemy units sent at the tower from %s"), Raiders.Num(), *At.ToCompactString()));
+		const AActor* Goal = Commander->FindWaveGoal();
+		Event(TEXT("RaidStart"), FString::Printf(TEXT("enemy wave 1: %d units heading for %s; my army %d, tower %s"),
+			Raiders.Num(), *GetNameSafe(Goal), Army ? Army->GetArmySize(PS) : -1, bTowerPlaced ? TEXT("up") : TEXT("not built")));
+	}
+	if (!bRaidSpawned && (!Commander || Now() > 600.f))
+	{
+		bRaidSpawned = bRaidOver = true;
+		Event(TEXT("BUG"), TEXT("no enemy wave came within 10 minutes"));
 	}
 	if (bRaidSpawned && !bRaidOver)
 	{
@@ -783,32 +764,38 @@ void AHeroPlaytestBot::ThinkTests()
 			float TowerHp = -1.f;
 			for (TActorIterator<AHeroTower> It(World); It; ++It) { TowerHp = It->GetHealth(); }
 			Event(TEXT("RaidOver"), FString::Printf(TEXT("all raiders dead after %.1fs, my army now %d, tower hp %.0f, hero xp %d"),
-				Now() - Milestones.FindRef(TEXT("Tower")), Army ? Army->GetArmySize(PS) : -1, TowerHp,
+				Now() - RaidStartTime, Army ? Army->GetArmySize(PS) : -1, TowerHp,
 				UHeroProgressionComponent::Find(PS) ? UHeroProgressionComponent::Find(PS)->GetXP() : -1));
 		}
-		else if (Now() - Milestones.FindRef(TEXT("Tower")) > 240.f)
+		else if (Now() - RaidStartTime > 240.f)
 		{
 			bRaidOver = true;
 			Event(TEXT("BUG"), FString::Printf(TEXT("%d raiders still alive after 4 minutes"), Alive));
 		}
 	}
 
-	// 0. Does left click in command view also swing the hero's sword (both contexts are active)?
-	if (!bClickCheckDone && bTownHallPlaced && PC->IsInCommandView() && GetHero() && QueuedKeys.Num() == 0)
+	// 0. Does left click in command view also swing the hero's sword?
+	if (!bClickCheckDone && ClickCheckAt >= 0.f)
 	{
-		if (ClickCheckAt < 0.f)
+		if (!PC->IsInCommandView() || !GetHero())
 		{
-			ClickCheckAt = Now();
-			ClickCheckCombo = GetHero()->GetNextComboIndex();
-			PressKey(EKeys::LeftMouseButton);
+			// Left command view (or died) before the check finished: the swing may be a third-person one. Retry.
+			ClickCheckAt = -1.f;
 		}
 		else if (Now() - ClickCheckAt > 0.3f)
 		{
 			bClickCheckDone = true;
-			const int32 After = GetHero()->GetNextComboIndex();
-			Event(TEXT("InputCheck"), FString::Printf(TEXT("left click in command view swings the hero: %s (combo %d -> %d)"),
-				After != ClickCheckCombo ? TEXT("YES") : TEXT("no"), ClickCheckCombo, After));
+			// The combo index moves on its own as the combo window runs out, so compare swing start times.
+			const bool bSwung = GetHero()->GetLastSwingTime() != ClickCheckSwingTime;
+			Event(TEXT("InputCheck"), FString::Printf(TEXT("left click in command view swings the hero: %s"),
+				bSwung ? TEXT("YES") : TEXT("no")));
 		}
+	}
+	else if (!bClickCheckDone && bTownHallPlaced && PC->IsInCommandView() && GetHero() && QueuedKeys.Num() == 0 && HeldKeys.Num() == 0)
+	{
+		ClickCheckAt = Now();
+		ClickCheckSwingTime = GetHero()->GetLastSwingTime();
+		PressKey(EKeys::LeftMouseButton);
 	}
 
 	// War Cry and Shield Bash: did the key presses do anything?
@@ -866,6 +853,21 @@ void AHeroPlaytestBot::ThinkTests()
 	}
 }
 
+AHeroUnit* AHeroPlaytestBot::FindNearestEnemyUnit(const FVector& Around, float Radius) const
+{
+	AHeroUnit* Best = nullptr;
+	float BestDist = Radius;
+	for (TActorIterator<AHeroUnit> It(GetWorld()); It; ++It)
+	{
+		if (IsAlive(*It) && It->GetTeamId() != PS->GetTeamId())
+		{
+			const float D = FVector::Dist2D(Around, It->GetActorLocation());
+			if (D < BestDist) { BestDist = D; Best = *It; }
+		}
+	}
+	return Best;
+}
+
 AProgressionStandIn* AHeroPlaytestBot::FindNearestAliveDummy() const
 {
 	AProgressionStandIn* Best = nullptr;
@@ -889,8 +891,9 @@ void AHeroPlaytestBot::ThinkHeroGoal()
 	AHeroCharacter* Hero = GetHero();
 
 	// Start the assault once Age 2 is bought and the army is at its cap (or time is running on).
+	// Like a player would: wait for a full army at hero level 3 or more (the enemy now defends).
 	if (!bAssault && bAgeBought && bRespawnTestDone && Army
-		&& (Army->GetArmySize(PS) >= Army->GetArmyCap(PS) || Now() > MaxMatchSeconds * 0.6f))
+		&& ((Army->GetArmySize(PS) >= Army->GetArmyCap(PS) && PS->GetHeroLevel() >= 3) || Now() > MaxMatchSeconds * 0.6f))
 	{
 		bAssault = true;
 		AssaultStartTime = Now();
@@ -901,38 +904,64 @@ void AHeroPlaytestBot::ThinkHeroGoal()
 	}
 
 	AActor* Goal = nullptr;
+	AActor* ArmyGoal = nullptr;
 	if (bAssault)
 	{
-		Goal = IsAlive(EnemyTownHall) ? static_cast<AActor*>(EnemyTownHall) : static_cast<AActor*>(EnemyHero);
+		// The army clears defenders near the enemy base first, then the town hall, then the hero.
+		ArmyGoal = FindNearestEnemyUnit(EnemyBase, 2000.f);
+		if (!ArmyGoal)
+		{
+			ArmyGoal = IsAlive(EnemyTownHall) ? static_cast<AActor*>(EnemyTownHall) : static_cast<AActor*>(EnemyHero);
+		}
+		// The hero fights the enemy hero when it comes close, otherwise whatever is nearest.
+		Goal = ArmyGoal;
+		if (Hero && IsAlive(EnemyHero) && Dist2D(Hero, EnemyHero) < 900.f)
+		{
+			Goal = EnemyHero;
+		}
+		else if (AActor* Near = Hero ? FindNearestEnemyUnit(Hero->GetActorLocation(), 700.f) : nullptr)
+		{
+			Goal = Near;
+		}
 	}
 	else
 	{
-		// Train on the dummies for XP until the assault.
-		Goal = FindNearestAliveDummy();
+		// Defend the base from raiders; otherwise train on the dummies for XP until the assault.
+		Goal = MyTownHall ? FindNearestEnemyUnit(MyTownHall->GetActorLocation(), 2500.f) : nullptr;
+		if (!Goal)
+		{
+			Goal = FindNearestAliveDummy();
+		}
 	}
 
-	// Order the army at the goal: select every unit and right-click the target, as in command view
+	// Order the army at its goal: select every unit and right-click the target, as in command view
 	// (the server ignores orders from third-person view, so switch first).
-	if (bAssault && Goal != HeroTarget)
+	if (bAssault && ArmyGoal && ArmyGoal != LastArmyGoal)
 	{
-		PendingArmyGoal = Goal;
+		LastArmyGoal = ArmyGoal;
+		PendingArmyGoal = ArmyGoal;
 	}
-	if (bAssault && Army && PendingArmyGoal && PendingArmyGoal == Goal && PC->IsInCommandView() && PC->GetArmyCommand())
+	if (bAssault && Army && PendingArmyGoal && !IsAlive(PendingArmyGoal))
 	{
+		PendingArmyGoal = nullptr;
+	}
+	if (bAssault && Army && PendingArmyGoal && PC->IsInCommandView() && PC->GetArmyCommand())
+	{
+		AActor* OrderGoal = PendingArmyGoal;
 		PendingArmyGoal = nullptr;
 		TArray<AHeroUnit*> Units = Army->GetUnitsOf(PS);
 		PC->GetArmyCommand()->SelectUnits(Units, false);
 		FHitResult Hit;
-		Hit.HitObjectHandle = FActorInstanceHandle(Goal);
-		Hit.Location = Hit.ImpactPoint = Goal->GetActorLocation();
+		Hit.HitObjectHandle = FActorInstanceHandle(OrderGoal);
+		Hit.Location = Hit.ImpactPoint = OrderGoal->GetActorLocation();
 		Hit.bBlockingHit = true;
 		const bool bSent = PC->GetArmyCommand()->HandleOrderClick(Hit);
 		int32 Attacking = 0;
 		for (const AHeroUnit* Unit : Units)
 		{
-			Attacking += (Unit->GetOrder().Type == EHeroUnitOrderType::Attack && Unit->GetOrder().Target.Get() == Goal) ? 1 : 0;
+			Attacking += (Unit->GetOrder().Type == EHeroUnitOrderType::Attack && Unit->GetOrder().Target.Get() == OrderGoal) ? 1 : 0;
 		}
-		Event(TEXT("ArmyOrder"), FString::Printf(TEXT("attack %s with %d units: %s, %d now attacking it"), *Goal->GetClass()->GetName(),
+		Event(TEXT("ArmyOrder"), FString::Printf(TEXT("attack %s with %d units: %s, %d now attacking it"), *OrderGoal->GetClass()->GetName(),
 			Units.Num(), bSent ? TEXT("sent") : TEXT("NOT SENT"), Attacking));
 	}
 	HeroTarget = Goal;
@@ -943,7 +972,8 @@ void AHeroPlaytestBot::ThinkHeroGoal()
 	{
 		for (const AHeroUnit* Unit : Army->GetUnitsOf(PS)) { UnitsNearHero += Dist2D(Unit, Hero) < 1000.f ? 1 : 0; }
 	}
-	if (bAssault && Hero && bAgeBought && Goal && Dist2D(Hero, Goal) < 1500.f && UnitsNearHero >= 3)
+	// F is a third-person key: in command view it does nothing.
+	if (bAssault && Hero && bAgeBought && Goal && !PC->IsInCommandView() && Dist2D(Hero, Goal) < 1500.f && UnitsNearHero >= 3)
 	{
 		const bool bReady = !UWarlordCombatLibrary::IsStunned(Hero);
 		if (bReady && (!bWarCryUsed || FMath::Fmod(Now(), 31.f) < 0.2f))
@@ -1105,7 +1135,7 @@ void AHeroPlaytestBot::Finish(const TCHAR* Result)
 		Times += FString::Printf(TEXT("%s=%.0f "), *M.Key.ToString(), M.Value);
 	}
 	Snapshot();
-	Event(TEXT("Stats"), FString::Printf(TEXT("swing_presses=%d train_presses=%d bash_presses=%d bash_stun_seen=%s tab_presses=%d tab_works=%s"), SwingsPressed, TrainPresses, BashPresses, bBashSeen ? TEXT("yes") : TEXT("no"), TabRequests, bTabKeyWorks ? TEXT("yes") : TEXT("no")));
+	Event(TEXT("Stats"), FString::Printf(TEXT("swing_presses=%d train_presses=%d worker_presses=%d waves=%d bash_presses=%d bash_stun_seen=%s tab_presses=%d tab_works=%s"), SwingsPressed, TrainPresses, WorkerPresses, Commander ? Commander->GetWavesLaunched() : -1, BashPresses, bBashSeen ? TEXT("yes") : TEXT("no"), TabRequests, bTabKeyWorks ? TEXT("yes") : TEXT("no")));
 	UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|RESULT|%s|%.1f|%s"), Result, Now(), *Times);
 	FPlatformMisc::RequestExit(false, TEXT("HeroPlaytest finished"));
 }

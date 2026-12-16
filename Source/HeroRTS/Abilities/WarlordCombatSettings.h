@@ -41,6 +41,13 @@ struct HERORTS_API FWarlordWeaponStats
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "1"))
 	int32 MaxTargets = 1;
 
+	/**
+	 * Damage scale against buildings and town halls. Swords and axes barely dent walls, so the
+	 * army does the sieging; the Age 3 warhammer is meant to be the hero's building breaker.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0"))
+	float BuildingDamageMultiplier = 0.3f;
+
 	/** Optional art. Empty = the placeholder shape built in code. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art")
 	TSoftObjectPtr<UStaticMesh> WeaponMesh;

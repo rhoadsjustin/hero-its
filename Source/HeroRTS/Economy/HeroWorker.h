@@ -61,6 +61,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Economy")
 	FResourceAmount GetCarried() const { return Carried; }
 
+	/** The resource the worker is gathering (or last gathered). */
+	EHeroResource GetWorkingResource() const { return WorkingResource; }
+
 	/** One step of the gather loop. Tick calls it on the server; tests call it directly. */
 	void StepGather(float DeltaSeconds);
 
@@ -129,4 +132,11 @@ private:
 	bool bSteerDirectly = false;
 
 	TWeakObjectPtr<const AActor> MoveGoal;
+
+	/** Steering without a path: time spent not moving, and the sidestep in progress. */
+	float StuckTime = 0.f;
+	float DetourTime = 0.f;
+	float DetourSide = 1.f;
+	int32 DetourCount = 0;
+	FVector DetourDir = FVector::ZeroVector;
 };

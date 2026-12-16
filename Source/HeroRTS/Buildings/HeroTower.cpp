@@ -93,8 +93,10 @@ AActor* AHeroTower::FireOnce()
 		return nullptr;
 	}
 
-	AController* InstigatorController = GetOwningPlayer() ? GetOwningPlayer()->GetOwningController() : nullptr;
-	UGameplayStatics::ApplyDamage(Target, DamagePerShot, InstigatorController, this, UDamageType::StaticClass());
+	// No instigating controller on purpose: hero XP is for the hero's own kills, and the game mode
+	// credits a kill to whichever controller is passed here. The tower itself carries the team, so
+	// friendly-fire checks and "hit back at the attacker" still work from the damage causer.
+	UGameplayStatics::ApplyDamage(Target, DamagePerShot, nullptr, this, UDamageType::StaticClass());
 
 	if (bDebugDrawShots)
 	{
