@@ -1,6 +1,12 @@
 #include "Progression/ProgressionStandIns.h"
 
+#include "Abilities/WarlordCombatLibrary.h"
 #include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/DamageType.h"
+#include "Hero/HeroCharacter.h"
+#include "Kismet/GameplayStatics.h"
+#include "Units/HeroUnit.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Game/HeroRTSGameMode.h"
@@ -62,6 +68,11 @@ float AProgressionStandIn::TakeDamage(float DamageAmount, const FDamageEvent& Da
 		}
 	}
 
+	if (IsStructure())
+	{
+		// Same rule as real buildings: heroes are poor at knocking down walls.
+		DamageAmount *= UWarlordCombatLibrary::GetBuildingDamageMultiplier(DamageCauser);
+	}
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	Health = FMath::Max(0.f, Health - Applied);
 	if (Health <= 0.f)
@@ -126,12 +137,131 @@ float AEnemyTownHallStandIn::GetDefaultMaxHealth() const
 
 AEnemyHeroStandIn::AEnemyHeroStandIn()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	Body->SetMobility(EComponentMobility::Movable);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	if (Cylinder.Succeeded())
 	{
 		Body->SetStaticMesh(Cylinder.Object);
 	}
 	Body->SetRelativeScale3D(FVector(1.f, 1.f, 2.f)); // hero sized, a little bulkier than the player's
+}
+
+AActor* AEnemyHeroStandIn::FindCombatTarget() const
+{
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	const FVector Home = HomeTransform.GetLocation();
+	AActor* Best = nullptr;
+	float BestDistSq = FMath::Square(Settings->EnemyHeroAggroRange);
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		APawn* Pawn = *It;
+		if (!IsValid(Pawn) || !Pawn->CanBeDamaged())
+		{
+			continue;
+		}
+		uint8 PawnTeam = 255;
+		if (const AHeroCharacter* Hero = Cast<AHeroCharacter>(Pawn))
+		{
+			if (Hero->IsDead())
+			{
+				continue;
+			}
+			PawnTeam = Hero->GetGenericTeamId().GetId();
+		}
+		else if (const AHeroUnit* Unit = Cast<AHeroUnit>(Pawn))
+		{
+			if (Unit->IsDead())
+			{
+				continue;
+			}
+			PawnTeam = Unit->GetTeamId();
+		}
+		else
+		{
+			continue;
+		}
+		if (PawnTeam == 255 || PawnTeam == TeamId)
+		{
+			continue;
+		}
+		const float DistSq = FVector::DistSquared2D(Home, Pawn->GetActorLocation());
+		if (DistSq <= BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Pawn;
+		}
+	}
+	return Best;
+}
+
+void AEnemyHeroStandIn::StepToward(const FVector& Goal, float DeltaSeconds)
+{
+	FVector To = Goal - GetActorLocation();
+	To.Z = 0.f;
+	const float Step = GetDefault<UHeroRTSProgressionSettings>()->EnemyHeroMoveSpeed * DeltaSeconds;
+	if (To.Size() <= 1.f || Step <= 0.f)
+	{
+		return;
+	}
+	const FVector Move = To.GetClampedToMaxSize(Step);
+	SetActorRotation(To.Rotation());
+	// Swept, so it stops against walls, buildings and whoever it is fighting.
+	AddActorWorldOffset(Move, /*bSweep*/ true);
+}
+
+void AEnemyHeroStandIn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!HasAuthority() || bDead || UWarlordCombatLibrary::IsStunned(this))
+	{
+		return;
+	}
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	const FVector Home = HomeTransform.GetLocation();
+
+	RetargetTimer -= DeltaSeconds;
+	AActor* Target = CombatTarget.Get();
+	const bool bTargetGone = !Target || !AHeroUnit::IsAliveTarget(Target)
+		|| (Target->IsA<AHeroCharacter>() && CastChecked<AHeroCharacter>(Target)->IsDead())
+		|| FVector::Dist2D(Home, Target->GetActorLocation()) > Settings->EnemyHeroLeashRange;
+	if (bTargetGone || RetargetTimer <= 0.f)
+	{
+		RetargetTimer = 0.5f;
+		Target = FindCombatTarget();
+		CombatTarget = Target;
+	}
+
+	if (!Target)
+	{
+		// Nothing to fight: walk home.
+		if (FVector::Dist2D(GetActorLocation(), Home) > 50.f)
+		{
+			StepToward(Home, DeltaSeconds);
+		}
+		return;
+	}
+
+	const float Edge = FMath::Max(0.f, FVector::Dist2D(GetActorLocation(), Target->GetActorLocation())
+		- GetSimpleCollisionRadius() - Target->GetSimpleCollisionRadius());
+	if (Edge > Settings->EnemyHeroAttackRange)
+	{
+		StepToward(Target->GetActorLocation(), DeltaSeconds);
+		return;
+	}
+
+	const FVector Face = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+	if (!Face.IsNearlyZero())
+	{
+		SetActorRotation(Face.Rotation());
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastAttackTime >= Settings->EnemyHeroAttackInterval)
+	{
+		LastAttackTime = Now;
+		// No controller: kills by the enemy hero give nobody XP.
+		UGameplayStatics::ApplyDamage(Target, Settings->EnemyHeroDamage, nullptr, this, UDamageType::StaticClass());
+	}
 }
 
 void AEnemyHeroStandIn::BeginPlay()

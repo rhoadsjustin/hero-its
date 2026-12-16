@@ -1,0 +1,49 @@
+# Headless playtest bot
+
+`scripts/cloud/playtest.sh` plays a whole milestone 1 match with no GPU or display, using the scripted
+player in `Source/HeroRTS/Playtest/`. Build first (`scripts/cloud/build.sh`), then:
+
+```
+scripts/cloud/playtest.sh            # up to 45 game minutes
+scripts/cloud/playtest.sh 900        # give up after 15 game minutes
+```
+
+It runs `UnrealEditor-Cmd HeroRTS.uproject -game -nullrhi -benchmark -fps=30 -HeroPlaytest`, so the match
+runs in fixed 1/30 s steps as fast as the CPU allows (a 5 minute match takes under a minute). The bot only
+exists when `-HeroPlaytest` is on the command line, and is compiled out of shipping builds.
+
+## What the bot does
+
+1. Checks the match can start on its own: the starting stockpile pays for a town hall and the map has
+   resource nodes (the game lays some out when the map has none). Fails with `FAIL_CANNOT_START` if not.
+2. Places the town hall (the starting workers come with it), then the barracks and tower when it can
+   afford them (command view, Tab).
+3. Trains workers with V and units with T, up to the army cap.
+4. Walks the hero to the target dummies and attacks with left click for XP (dummies stop giving XP at
+   hero level 2), and fights raiders that come near the base.
+5. Watches the enemy's first attack wave hit the base and the tower and army deal with it.
+6. Kills its own hero once and checks the respawn at the town hall.
+7. Buys Age 2 with U, then attacks: the army clears the enemy's defenders, then the enemy town hall;
+   War Cry (F), Shield Bash (Q) on the enemy hero, until the game declares a winner.
+
+Real key presses go through `APlayerController::InputKey` (Tab, T, V, U, left click, Q, F). Placing
+buildings and ordering units call the functions a click ends in, because there is no cursor without a
+display.
+
+## Scaffolding
+
+Things the game can't do yet are done directly and logged as `SCAFFOLD`, so the report tells them apart:
+a larger floor if the map's is too small, and the hero death for the respawn check.
+
+## Output
+
+Lines start with `PLAYTEST|`: `EVENT` (milestones and checks), `SNAP` (every 5 s: resources, XP, army,
+positions), `ENT` (where things were placed) and one `RESULT` line (`WIN`, `LOSS`, `TIMEOUT` or `FAIL_*`).
+The script exits 0 only on a win. The full log is `/tmp/herorts-playtest.log`.
+
+## Screenshots
+
+`scripts/cloud/playtest-render.sh` plays the same match with real rendering: Vulkan on the CPU (Mesa
+lavapipe) on a virtual X display. It saves a screenshot every 15 game seconds and at each milestone to
+`Saved/Screenshots/LinuxEditor/HeroPlaytest/`. It manages about one frame a second, so a match takes about
+45 minutes. Install the driver and display once per container: `apt-get install -y mesa-vulkan-drivers xvfb xauth`.

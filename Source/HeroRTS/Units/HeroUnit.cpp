@@ -1,5 +1,6 @@
 #include "Units/HeroUnit.h"
 
+#include "Abilities/WarlordCombatLibrary.h"
 #include "Art/HeroCharacterArtComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -341,4 +342,10 @@ void AHeroUnit::ApplyDeadState()
 	// Placeholder death: tip the body over.
 	Body->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
 	Body->SetRelativeLocation(FVector(0.f, 0.f, -60.f));
+}
+
+float AHeroUnit::GetOutgoingDamage() const
+{
+	// War Cry (and any later damage buff) scales the base hit.
+	return AttackDamage * UWarlordCombatLibrary::GetOutgoingDamageMultiplier(this);
 }

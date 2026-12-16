@@ -40,6 +40,9 @@ protected:
 	/** Health when MaxHealth is left at 0. Comes from UHeroRTSProgressionSettings. */
 	virtual float GetDefaultMaxHealth() const PURE_VIRTUAL(AProgressionStandIn::GetDefaultMaxHealth, return 100.f;);
 
+	/** Buildings take less damage from heroes (see UWarlordCombatLibrary::GetBuildingDamageMultiplier). */
+	virtual bool IsStructure() const { return false; }
+
 	/** Server, after death has been reported. */
 	virtual void OnDied(AController* Killer) {}
 
@@ -76,10 +79,15 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual bool IsStructure() const override { return true; }
 	virtual float GetDefaultMaxHealth() const override;
 };
 
-/** The enemy hero. Respawns at its home while its town hall stands; killing it after that wins. */
+/**
+ * The enemy hero. Respawns at its home while its town hall stands; killing it after that wins.
+ * Guards its base: it goes after player heroes and units that come near home (never further than
+ * the leash) and hits them. Shield Bash stuns it. Numbers: "Enemy|Hero" in the progression settings.
+ */
 UCLASS()
 class HERORTS_API AEnemyHeroStandIn : public AProgressionStandIn
 {
@@ -89,10 +97,23 @@ public:
 	AEnemyHeroStandIn();
 
 	virtual void Revive() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Server. The enemy it is going after, or null. */
+	AActor* GetCombatTarget() const { return CombatTarget.Get(); }
+
+	/** Server. Picks the nearest hostile hero or unit within aggro range of home, or null. */
+	AActor* FindCombatTarget() const;
 
 protected:
 	virtual void BeginPlay() override;
 	virtual float GetDefaultMaxHealth() const override;
+
+	void StepToward(const FVector& Goal, float DeltaSeconds);
+
+	TWeakObjectPtr<AActor> CombatTarget;
+	float RetargetTimer = 0.f;
+	double LastAttackTime = -1000.0;
 };
 
 /** A passive target that gives a little XP and comes back after a delay. */

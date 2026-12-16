@@ -1,5 +1,6 @@
 #include "Buildings/HeroBuilding.h"
 
+#include "Abilities/WarlordCombatLibrary.h"
 #include "Art/HeroCharacterArtComponent.h"
 #include "Buildings/BuildingTeams.h"
 #include "Components/BoxComponent.h"
@@ -149,6 +150,8 @@ float AHeroBuilding::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 		}
 	}
 
+	// Heroes are poor at knocking down walls; their weapon decides how poor.
+	DamageAmount *= UWarlordCombatLibrary::GetBuildingDamageMultiplier(DamageCauser);
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	if (Applied <= 0.f)
 	{

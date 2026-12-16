@@ -11,6 +11,7 @@ UWarlordCombatSettings::UWarlordCombatSettings()
 	Age1Weapon.Range = 200.f;
 	Age1Weapon.ArcDegrees = 90.f;
 	Age1Weapon.MaxTargets = 1;
+	Age1Weapon.BuildingDamageMultiplier = 0.3f;
 	Age1Weapon.WeaponMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Art/Weapons/SM_IronSword.SM_IronSword")));
 	Age1Weapon.ShieldMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Art/Weapons/SM_RoundShield.SM_RoundShield")));
 
@@ -21,6 +22,7 @@ UWarlordCombatSettings::UWarlordCombatSettings()
 	Age2Weapon.Range = 230.f;
 	Age2Weapon.ArcDegrees = 150.f;
 	Age2Weapon.MaxTargets = 4;
+	Age2Weapon.BuildingDamageMultiplier = 0.3f;
 	Age2Weapon.WeaponMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Art/Weapons/SM_SteelAxe.SM_SteelAxe")));
 	Age2Weapon.ShieldMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Art/Weapons/SM_KiteShield.SM_KiteShield")));
 	// Age 3's two-handed warhammer is modeled (/Game/Art/Weapons/SM_Warhammer) but has no stats yet.

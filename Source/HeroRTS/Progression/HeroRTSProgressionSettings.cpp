@@ -6,6 +6,28 @@ UHeroRTSProgressionSettings::UHeroRTSProgressionSettings()
 	TotalXPForLevel = { 100, 250, 450, 700 };
 	// GUESS: about the cost of a handful of buildings, so Age 2 lands mid-match.
 	Age2Cost = FResourceAmount(400, 250);
+
+	// GUESS: the town hall (400 wood, 300 stone) plus two workers.
+	StartingResources = FResourceAmount(500, 300);
+
+	// GUESS: wood behind the start (away from the enemy), stone to both sides. Same layout the
+	// playtest bot used to add by hand.
+	auto Node = [](float X, float Y, EHeroResource Type, int32 Amount)
+	{
+		FStartingResourceNode N;
+		N.Offset = FVector2D(X, Y);
+		N.Type = Type;
+		N.Amount = Amount;
+		return N;
+	};
+	const EHeroResource W = EHeroResource::Wood;
+	const EHeroResource S = EHeroResource::Stone;
+	StartingResourceNodes = {
+		Node(-2300.f, -600.f, W, 1200), Node(-2300.f, -200.f, W, 1200), Node(-2300.f, 200.f, W, 1200),
+		Node(-2300.f, 600.f, W, 1200), Node(-2600.f, -350.f, W, 1200), Node(-2600.f, 350.f, W, 1200),
+		Node(-1400.f, -1300.f, S, 800), Node(-1000.f, -1300.f, S, 800),
+		Node(-1400.f, 1300.f, S, 800), Node(-1000.f, 1300.f, S, 800),
+	};
 }
 
 int32 UHeroRTSProgressionSettings::LevelForXP(int32 XP, const TArray<int32>& Thresholds)

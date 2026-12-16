@@ -92,6 +92,13 @@ public:
 
 	const FWarlordWeaponStats& GetCurrentWeaponStats() const;
 
+	/**
+	 * Local. Adds or removes the combat key bindings (attack, block, Shield Bash, War Cry). The
+	 * controller turns them off in command view so left click, X and Y only mean command actions
+	 * there, and back on in third person.
+	 */
+	void SetCombatInputActive(bool bActive);
+
 	/** Switches weapons, art and (on the server) War Cry to match Age. */
 	void ApplyWeaponForAge(EFactionAge Age);
 
@@ -104,6 +111,9 @@ public:
 
 	/** Which combo hit the next swing would be, if started now. */
 	int32 GetNextComboIndex() const;
+
+	/** World time of the last swing that started (-1000 before the first). */
+	double GetLastSwingTime() const { return LastSwingTime; }
 
 	/** Combo rule: the next hit if inside the window, else back to the first. Wraps after the last hit. */
 	static int32 ComputeNextComboIndex(double Now, double LastSwingTime, int32 LastComboIndex, const FWarlordWeaponStats& Weapon);

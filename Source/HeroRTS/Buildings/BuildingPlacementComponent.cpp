@@ -3,6 +3,7 @@
 #include "Buildings/BuildingGhost.h"
 #include "Buildings/HeroBarracks.h"
 #include "Buildings/HeroBuilding.h"
+#include "Buildings/HeroTownHall.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -15,6 +16,7 @@
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
+#include "Progression/HeroProgressionComponent.h"
 
 namespace
 {
@@ -119,6 +121,8 @@ void UBuildingPlacementComponent::SetupLocalInput()
 	CancelAction     = MakePlacementAction(this, TEXT("IA_BuildCancel"));
 	RotateAction     = MakePlacementAction(this, TEXT("IA_BuildRotate"));
 	TrainAction      = MakePlacementAction(this, TEXT("IA_TrainUnit"));
+	TrainWorkerAction = MakePlacementAction(this, TEXT("IA_TrainWorker"));
+	AdvanceAgeAction = MakePlacementAction(this, TEXT("IA_AdvanceAge"));
 
 	// Active in command view only, so these keys stay free for the hero in third person.
 	HotkeyContext = NewObject<UInputMappingContext>(this, TEXT("IMC_BuildHotkeys"));
@@ -128,6 +132,10 @@ void UBuildingPlacementComponent::SetupLocalInput()
 	HotkeyContext->MapKey(BuildCycleAction, EKeys::Gamepad_DPad_Up);
 	HotkeyContext->MapKey(TrainAction, EKeys::T);
 	HotkeyContext->MapKey(TrainAction, EKeys::Gamepad_FaceButton_Top);
+	HotkeyContext->MapKey(TrainWorkerAction, EKeys::V);
+	HotkeyContext->MapKey(TrainWorkerAction, EKeys::Gamepad_DPad_Down);
+	HotkeyContext->MapKey(AdvanceAgeAction, EKeys::U);
+	HotkeyContext->MapKey(AdvanceAgeAction, EKeys::Gamepad_DPad_Right);
 
 	// Active only while a ghost is out. Wins over the command context's select and order.
 	PlacingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_BuildPlacing"));
@@ -149,6 +157,8 @@ void UBuildingPlacementComponent::SetupLocalInput()
 	PlacementInput->BindAction(CancelAction, ETriggerEvent::Started, this, &ThisClass::OnCancel);
 	PlacementInput->BindAction(RotateAction, ETriggerEvent::Started, this, &ThisClass::OnRotate);
 	PlacementInput->BindAction(TrainAction, ETriggerEvent::Started, this, &ThisClass::OnTrain);
+	PlacementInput->BindAction(TrainWorkerAction, ETriggerEvent::Started, this, &ThisClass::OnTrainWorker);
+	PlacementInput->BindAction(AdvanceAgeAction, ETriggerEvent::Started, this, &ThisClass::OnAdvanceAge);
 	PC->PushInputComponent(PlacementInput);
 }
 
@@ -341,9 +351,96 @@ void UBuildingPlacementComponent::ServerPlaceBuilding_Implementation(int32 Index
 
 void UBuildingPlacementComponent::OnTrain(const FInputActionValue& Value)
 {
+	RequestTrainUnit();
+}
+
+void UBuildingPlacementComponent::OnTrainWorker(const FInputActionValue& Value)
+{
+	RequestTrainWorker();
+}
+
+void UBuildingPlacementComponent::OnAdvanceAge(const FInputActionValue& Value)
+{
+	RequestAdvanceAge();
+}
+
+AHeroTownHall* UBuildingPlacementComponent::FindMyTownHall(bool bUnderCursorOnly) const
+{
 	const AHeroRTSPlayerState* PS = GetHeroPlayerState();
 	if (!PS)
 	{
+		return nullptr;
+	}
+	FHitResult Hit;
+	if (GetCursorGround(Hit))
+	{
+		AHeroTownHall* Under = Cast<AHeroTownHall>(Hit.GetActor());
+		if (Under && Under->GetOwningPlayer() == PS && !Under->IsDestroyed())
+		{
+			return Under;
+		}
+	}
+	if (bUnderCursorOnly)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AHeroTownHall> It(GetWorld()); It; ++It)
+	{
+		if (It->GetOwningPlayer() == PS && !It->IsDestroyed())
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void UBuildingPlacementComponent::RequestTrainWorker()
+{
+	if (AHeroTownHall* TownHall = FindMyTownHall(false))
+	{
+		ServerQueueWorker(TownHall);
+	}
+}
+
+void UBuildingPlacementComponent::ServerQueueWorker_Implementation(AHeroTownHall* TownHall)
+{
+	if (!TownHall || TownHall->GetOwningPlayer() != GetHeroPlayerState())
+	{
+		return;
+	}
+	const EBarracksTrainResult Result = TownHall->QueueWorker();
+	UE_LOG(LogHeroRTS, Log, TEXT("Train worker at %s: %s"), *TownHall->GetName(), *UEnum::GetValueAsString(Result));
+}
+
+void UBuildingPlacementComponent::RequestAdvanceAge()
+{
+	AHeroRTSPlayerState* PS = GetHeroPlayerState();
+	UHeroProgressionComponent* Progression = PS ? PS->FindComponentByClass<UHeroProgressionComponent>() : nullptr;
+	if (!Progression)
+	{
+		return;
+	}
+	if (!Progression->CanAdvanceAge() && GEngine)
+	{
+		// Local hint only; the server checks again.
+		GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Red, TEXT("Cannot advance the age yet"));
+	}
+	// The player state is owned by this controller, so the server RPC goes through.
+	Progression->ServerRequestAdvanceAge();
+}
+
+void UBuildingPlacementComponent::RequestTrainUnit()
+{
+	const AHeroRTSPlayerState* PS = GetHeroPlayerState();
+	if (!PS)
+	{
+		return;
+	}
+
+	// T over our town hall trains a worker there.
+	if (AHeroTownHall* TownHall = FindMyTownHall(true))
+	{
+		ServerQueueWorker(TownHall);
 		return;
 	}
 

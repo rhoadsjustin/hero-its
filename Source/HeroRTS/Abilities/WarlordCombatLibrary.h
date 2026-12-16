@@ -62,4 +62,10 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "Warlord|Combat")
 	static float GetOutgoingDamageMultiplier(const AActor* Attacker);
+
+	/**
+	 * Scale for damage that DamageCauser deals to a building: the hero's weapon setting
+	 * (FWarlordWeaponStats::BuildingDamageMultiplier) when it is a hero, otherwise 1.
+	 */
+	static float GetBuildingDamageMultiplier(const AActor* DamageCauser);
 };

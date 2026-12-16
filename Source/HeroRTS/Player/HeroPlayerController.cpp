@@ -233,6 +233,7 @@ void AHeroPlayerController::ApplyViewMode(EHeroViewMode NewMode)
 		if (AHeroCharacter* Hero = GetHero())
 		{
 			Hero->StopJumping();
+			Hero->SetCombatInputActive(false);
 		}
 
 		ACommandViewCamera* Camera = GetOrSpawnCommandCamera();
@@ -261,6 +262,10 @@ void AHeroPlayerController::ApplyViewMode(EHeroViewMode NewMode)
 		if (APawn* Hero = GetPawn())
 		{
 			SetViewTargetWithBlend(Hero, ViewBlendTime, VTBlend_EaseInOut, 2.f);
+		}
+		if (AHeroCharacter* Hero = GetHero())
+		{
+			Hero->SetCombatInputActive(true);
 		}
 
 		if (Subsystem)

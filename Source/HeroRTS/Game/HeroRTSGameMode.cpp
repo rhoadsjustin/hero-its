@@ -1,6 +1,7 @@
 #include "Game/HeroRTSGameMode.h"
 
 #include "Economy/ResourceHUD.h"
+#include "Economy/ResourceNode.h"
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -11,7 +12,9 @@
 #include "GameFramework/PlayerStart.h"
 #include "Progression/HeroProgressionComponent.h"
 #include "Progression/HeroRTSProgressionSettings.h"
+#include "Progression/EnemyCommander.h"
 #include "Progression/ProgressionStandIns.h"
+#include "Units/HeroUnit.h"
 #include "TimerManager.h"
 
 AHeroRTSGameMode::AHeroRTSGameMode()
@@ -54,6 +57,7 @@ void AHeroRTSGameMode::OnViewModeChanged(AHeroPlayerController* Controller, EHer
 void AHeroRTSGameMode::StartPlay()
 {
 	Super::StartPlay();
+	SpawnResourceNodesIfMissing();
 	SpawnStandInsIfMissing();
 }
 
@@ -63,6 +67,8 @@ void AHeroRTSGameMode::HandleStartingNewPlayer_Implementation(APlayerController*
 	{
 		UHeroProgressionComponent::FindOrAdd(PS);
 		Outcome.AddTeam(PS->GetTeamId());
+		// Enough to put down a town hall: without it nothing in the match can start.
+		PS->AddResources(GetDefault<UHeroRTSProgressionSettings>()->StartingResources);
 	}
 	// Spawns the hero, which reaches SetPlayerDefaults below.
 	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
@@ -155,10 +161,21 @@ void AHeroRTSGameMode::ReportKill(AActor* Victim, AController* Killer)
 
 void AHeroRTSGameMode::AwardKillXP(AActor* Victim, AController* Killer)
 {
-	// GUESS: only the hero's own kills count ("earned by fighting"); kills by the army do not.
+	// The hero's own kills give full XP. GUESS: kills by the player's army give a share
+	// (ArmyKillXPShare), so a hero that leads its army still levels; towers give none, because
+	// their shots carry no instigating controller.
 	APlayerController* PC = Cast<APlayerController>(Killer);
 	AHeroRTSPlayerState* PS = PC ? PC->GetPlayerState<AHeroRTSPlayerState>() : nullptr;
-	if (!PS || Victim == PC->GetPawn())
+	float Share = 1.f;
+	if (!PC && Killer)
+	{
+		if (const AHeroUnit* Unit = Cast<AHeroUnit>(Killer->GetPawn()))
+		{
+			PS = Unit->GetOwningPlayer();
+			Share = GetDefault<UHeroRTSProgressionSettings>()->ArmyKillXPShare;
+		}
+	}
+	if (!PS || Share <= 0.f || (PC && Victim == PC->GetPawn()))
 	{
 		return;
 	}
@@ -177,9 +194,16 @@ void AHeroRTSGameMode::AwardKillXP(AActor* Victim, AController* Killer)
 		return;
 	}
 
+	// Dummies are for learning the controls: past a low level they give nothing.
+	const int32 DummyMaxLevel = GetDefault<UHeroRTSProgressionSettings>()->TargetDummyMaxHeroLevel;
+	if (Victim->IsA<ATargetDummy>() && DummyMaxLevel > 0 && PS->GetHeroLevel() >= DummyMaxLevel)
+	{
+		return;
+	}
+
 	if (UHeroProgressionComponent* Progression = UHeroProgressionComponent::FindOrAdd(PS))
 	{
-		Progression->AddXP(GetXPForKill(Victim));
+		Progression->AddXP(FMath::RoundToInt(GetXPForKill(Victim) * Share));
 	}
 }
 
@@ -293,11 +317,87 @@ void AHeroRTSGameMode::CheckForWinner()
 	}
 }
 
+void AHeroRTSGameMode::SpawnResourceNodesIfMissing()
+{
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	UWorld* World = GetWorld();
+	if (!Settings->bSpawnResourceNodesWhenMissing || !World || TActorIterator<AResourceNode>(World))
+	{
+		return;
+	}
+
+	FVector Origin = FVector::ZeroVector;
+	if (TActorIterator<APlayerStart> Start(World); Start)
+	{
+		Origin = Start->GetActorLocation();
+	}
+	// X of each offset points at the enemy base, Y to its right.
+	FVector Forward = Settings->EnemyBaseOffset.GetSafeNormal2D();
+	if (Forward.IsNearlyZero())
+	{
+		Forward = FVector::ForwardVector;
+	}
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+
+	FResourceAmount Total;
+	for (const FStartingResourceNode& Entry : Settings->StartingResourceNodes)
+	{
+		FVector At = Origin + Forward * Entry.Offset.X + Right * Entry.Offset.Y;
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 5000), At - FVector(0, 0, 5000), ECC_WorldStatic))
+		{
+			At.Z = Hit.ImpactPoint.Z + 50.f;
+		}
+		const FTransform Transform(At);
+		AResourceNode* Node = World->SpawnActorDeferred<AResourceNode>(AResourceNode::StaticClass(), Transform, nullptr, nullptr,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Node)
+		{
+			continue;
+		}
+		Node->SetResourceType(Entry.Type);
+		Node->FinishSpawning(Transform);
+		if (Entry.Amount > 0)
+		{
+			Node->SetRemaining(Entry.Amount);
+		}
+		(Entry.Type == EHeroResource::Wood ? Total.Wood : Total.Stone) += Node->GetRemaining();
+	}
+	UE_LOG(LogHeroRTS, Log, TEXT("Map has no resource nodes: laid out %d holding %d wood and %d stone"),
+		Settings->StartingResourceNodes.Num(), Total.Wood, Total.Stone);
+}
+
+void AHeroRTSGameMode::SpawnEnemyCommander(AProgressionStandIn* EnemyTownHall)
+{
+	UWorld* World = GetWorld();
+	if (!World || !EnemyTownHall || TActorIterator<AEnemyCommander>(World))
+	{
+		return;
+	}
+	// Something has to make the enemy fight back: defenders at its town hall and attack waves.
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AEnemyCommander* Commander = World->SpawnActor<AEnemyCommander>(AEnemyCommander::StaticClass(), EnemyTownHall->GetActorTransform(), Params))
+	{
+		Commander->SetTownHall(EnemyTownHall);
+	}
+}
+
 void AHeroRTSGameMode::SpawnStandInsIfMissing()
 {
 	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
 	UWorld* World = GetWorld();
-	if (!Settings->bSpawnStandInsWhenMissing || !World || TActorIterator<AEnemyTownHallStandIn>(World))
+	if (!World)
+	{
+		return;
+	}
+	if (TActorIterator<AEnemyTownHallStandIn> Placed(World); Placed)
+	{
+		// The map brought its own enemy base: it still needs someone to command it.
+		SpawnEnemyCommander(*Placed);
+		return;
+	}
+	if (!Settings->bSpawnStandInsWhenMissing)
 	{
 		return;
 	}
@@ -331,13 +431,15 @@ void AHeroRTSGameMode::SpawnStandInsIfMissing()
 	{
 		TownHall->SetActorRotation(TowardPlayer.Rotation());
 	}
-	SpawnOnGround(AEnemyHeroStandIn::StaticClass(), Base + TowardPlayer * 600.f, 100.f);
+	// A hair above the floor so its swept moves never start inside the ground.
+	SpawnOnGround(AEnemyHeroStandIn::StaticClass(), Base + TowardPlayer * 600.f, 102.f);
 	for (int32 i = 0; i < Settings->TargetDummyCount; ++i)
 	{
-		// In a row across the path, halfway between the player and the enemy base.
+		// In a row across the path, a third of the way to the enemy base (out of the enemy hero's reach).
 		const FVector Side = FVector::CrossProduct(TowardPlayer, FVector::UpVector);
-		const FVector Mid = FMath::Lerp(Origin, Base, 0.5f) + Side * ((i - (Settings->TargetDummyCount - 1) * 0.5f) * 250.f);
+		const FVector Mid = FMath::Lerp(Origin, Base, 0.35f) + Side * ((i - (Settings->TargetDummyCount - 1) * 0.5f) * 250.f);
 		SpawnOnGround(ATargetDummy::StaticClass(), Mid, 90.f);
 	}
+	SpawnEnemyCommander(Cast<AProgressionStandIn>(TownHall));
 	UE_LOG(LogHeroRTS, Log, TEXT("Spawned milestone 1 enemy stand-ins at %s"), *Base.ToString());
 }

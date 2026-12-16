@@ -65,6 +65,8 @@ protected:
 	bool FindRespawnTransform(uint8 TeamId, FTransform& OutTransform) const;
 	void CheckForWinner();
 	void SpawnStandInsIfMissing();
+	void SpawnResourceNodesIfMissing();
+	void SpawnEnemyCommander(class AProgressionStandIn* EnemyTownHall);
 
 	/** Fallback for heroes and town halls that are destroyed without a ReportKill call. */
 	UFUNCTION()

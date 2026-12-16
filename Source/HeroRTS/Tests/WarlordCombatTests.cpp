@@ -14,6 +14,7 @@
 #include "GameFramework/DamageType.h"
 #include "Hero/HeroCharacter.h"
 #include "Kismet/GameplayStatics.h"
+#include "Units/HeroUnit.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -264,6 +265,18 @@ bool FHeroRTSWarlordWarCryTest::RunTest(const FString& Parameters)
 		UWarlordCombatSettings::Get().WarCryDamageMultiplier);
 	TestEqual(TEXT("Far unit unchanged"), UWarlordCombatLibrary::GetOutgoingDamageMultiplier(FarUnit), 1.f);
 	TestEqual(TEXT("Enemy unit unchanged"), UWarlordCombatLibrary::GetOutgoingDamageMultiplier(EnemyUnit), 1.f);
+
+	// An army unit's hits get the War Cry bonus.
+	Params.Owner = nullptr;
+	AHeroUnit* Soldier = W.World->SpawnActor<AHeroUnit>(FVector(200, 200, 100), FRotator::ZeroRotator, Params);
+	if (TestNotNull(TEXT("Army unit spawned"), Soldier))
+	{
+		Soldier->SetTeamId(Mine->GetTeamId());
+		const float Base = Soldier->GetOutgoingDamage();
+		UWarlordAbility_WarCry::BuffFriendlies(Hero, {Soldier});
+		TestEqual(TEXT("War Cry raises an army unit's damage"), Soldier->GetOutgoingDamage(),
+			Base * UWarlordCombatSettings::Get().WarCryDamageMultiplier, 0.01f);
+	}
 
 	TestTrue(TEXT("War Cry activates in Age 2"),
 		Hero->GetAbilitySystemComponent()->TryActivateAbilityByClass(UWarlordAbility_WarCry::StaticClass()));

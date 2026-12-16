@@ -11,6 +11,24 @@
  *
  * All defaults are GUESSES: the handoff leaves hero level count, age cost and respawn cost open.
  */
+/** One resource node laid out around a player start when the map has none. */
+USTRUCT(BlueprintType)
+struct HERORTS_API FStartingResourceNode
+{
+	GENERATED_BODY()
+
+	/** Offset from the player start in cm. X points at the enemy base, Y to its right. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match Start")
+	FVector2D Offset = FVector2D::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match Start")
+	EHeroResource Type = EHeroResource::Wood;
+
+	/** 0 uses the node's config default for its type. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Match Start", meta = (ClampMin = "0"))
+	int32 Amount = 0;
+};
+
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Hero RTS Progression"))
 class HERORTS_API UHeroRTSProgressionSettings : public UDeveloperSettings
 {
@@ -42,6 +60,20 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Hero Level|XP per kill", meta = (ClampMin = "0"))
 	int32 XPForTargetDummy = 10;
 
+	/**
+	 * Dummies stop giving XP once the hero reaches this level, so the later levels (and the army
+	 * cap that comes with them) have to be earned against enemies that fight back. 0 = no limit.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Hero Level|XP per kill", meta = (ClampMin = "0"))
+	int32 TargetDummyMaxHeroLevel = 2;
+
+	/**
+	 * Share of the kill XP the hero gets when one of its army units makes the kill (0 = none,
+	 * 1 = same as the hero's own kills). Tower kills never give XP.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Hero Level|XP per kill", meta = (ClampMin = "0", ClampMax = "1"))
+	float ArmyKillXPShare = 0.5f;
+
 	/** Level for a running XP total, given the thresholds above. Never below 1. */
 	static int32 LevelForXP(int32 XP, const TArray<int32>& Thresholds);
 
@@ -71,6 +103,23 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Respawn", meta = (ClampMin = "0.1"))
 	float DeadHeroLifeSpan = 5.f;
 
+	// --- Match start ---
+
+	/** What each player has when the match begins. Enough for a town hall and a couple of workers. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match Start")
+	FResourceAmount StartingResources;
+
+	/** Free workers that come out of a team's first town hall. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match Start", meta = (ClampMin = "0"))
+	int32 StartingWorkers = 3;
+
+	/** Resource nodes laid out around the first player start when the map has none. */
+	UPROPERTY(Config, EditAnywhere, Category = "Match Start")
+	bool bSpawnResourceNodesWhenMissing = true;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Match Start")
+	TArray<FStartingResourceNode> StartingResourceNodes;
+
 	// --- Milestone 1 enemy stand-ins ---
 
 	/** Spawn an enemy town hall, enemy hero and dummies at match start if the map has none. */
@@ -86,7 +135,7 @@ public:
 	int32 TargetDummyCount = 3;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Stand-ins", meta = (ClampMin = "1"))
-	float EnemyTownHallHealth = 2000.f;
+	float EnemyTownHallHealth = 3000.f;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Stand-ins", meta = (ClampMin = "1"))
 	float EnemyHeroHealth = 600.f;
@@ -97,4 +146,51 @@ public:
 	/** Dummies come back after this many seconds so there is always something to train on. */
 	UPROPERTY(Config, EditAnywhere, Category = "Stand-ins", meta = (ClampMin = "0"))
 	float TargetDummyRespawnDelay = 10.f;
+
+	// --- Enemy hero (stand-in) combat ---
+
+	/** The enemy hero attacks player units, workers and heroes that come this close to its home. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Hero", meta = (ClampMin = "0"))
+	float EnemyHeroAggroRange = 1000.f;
+
+	/** It never chases further than this from home. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Hero", meta = (ClampMin = "0"))
+	float EnemyHeroLeashRange = 1500.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Hero", meta = (ClampMin = "0"))
+	float EnemyHeroMoveSpeed = 380.f;
+
+	/** Reach from its edge to the target's edge, in cm. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Hero", meta = (ClampMin = "0"))
+	float EnemyHeroAttackRange = 170.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Hero", meta = (ClampMin = "0"))
+	float EnemyHeroDamage = 35.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Hero", meta = (ClampMin = "0.1"))
+	float EnemyHeroAttackInterval = 1.4f;
+
+	// --- Enemy army (spawned by AEnemyCommander) ---
+
+	/** Units that guard the enemy town hall from the start. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "0"))
+	int32 EnemyDefenderCount = 4;
+
+	/** Seconds between replacing a fallen defender, while the enemy town hall stands. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "1"))
+	float EnemyDefenderReplaceSeconds = 45.f;
+
+	/** Seconds into the match before the first attack wave. 0 = no waves. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "0"))
+	float EnemyFirstWaveSeconds = 210.f;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "1"))
+	float EnemyWaveIntervalSeconds = 150.f;
+
+	/** Units in the first wave; each later wave brings one more, up to the max. */
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "1"))
+	int32 EnemyFirstWaveSize = 2;
+
+	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "1"))
+	int32 EnemyMaxWaveSize = 6;
 };
