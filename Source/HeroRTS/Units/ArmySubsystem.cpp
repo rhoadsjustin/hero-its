@@ -1,6 +1,8 @@
 #include "Units/ArmySubsystem.h"
 
+#include "Buildings/HeroBarracks.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "HeroRTS.h"
 #include "Units/HeroUnit.h"
@@ -9,6 +11,35 @@ int32 UArmySubsystem::ComputeArmyCap(int32 HeroLevel, int32 Base, int32 PerLevel
 {
 	const int32 Level = FMath::Max(1, HeroLevel);
 	return FMath::Clamp(Base + (Level - 1) * PerLevel, 0, Max);
+}
+
+void UArmySubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+
+	// The barracks asks before queueing a unit. The hook is static (shared by every world), so it
+	// looks up the army subsystem of whichever world the barracks is in.
+	AHeroBarracks::CanTrainUnit.BindLambda([](const AHeroBarracks* Barracks, const AHeroRTSPlayerState* Player)
+	{
+		const UWorld* World = Barracks ? Barracks->GetWorld() : nullptr;
+		const UArmySubsystem* Army = World ? World->GetSubsystem<UArmySubsystem>() : nullptr;
+		// Units still in the queue count too, so a full queue can't overshoot the cap.
+		return !Army || !Player
+			|| Army->GetArmySize(Player) + Army->CountQueuedUnits(Player) < Army->GetArmyCap(Player);
+	});
+}
+
+int32 UArmySubsystem::CountQueuedUnits(const AHeroRTSPlayerState* Player) const
+{
+	int32 Queued = 0;
+	for (TActorIterator<AHeroBarracks> It(GetWorld()); It; ++It)
+	{
+		if (It->GetOwningPlayer() == Player)
+		{
+			Queued += It->GetQueueLength();
+		}
+	}
+	return Queued;
 }
 
 bool UArmySubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const

@@ -39,6 +39,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Army")
 	bool CanAddUnit(const AHeroRTSPlayerState* Player) const;
 
+	/** Units Player has paid for in barracks queues but not yet trained. */
+	int32 CountQueuedUnits(const AHeroRTSPlayerState* Player) const;
+
 	/** Live units owned by Player. */
 	TArray<AHeroUnit*> GetUnitsOf(const AHeroRTSPlayerState* Player) const;
 
@@ -63,6 +66,8 @@ public:
 
 	/** Fires on the server when any unit dies, once per unit. Killer may be null. */
 	FOnHeroUnitDied OnAnyUnitDied;
+
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;

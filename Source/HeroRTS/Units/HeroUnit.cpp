@@ -97,6 +97,22 @@ void AHeroUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 
 void AHeroUnit::PostInitializeComponents()
 {
+	// Spawned by a building with the player's controller (or player state) as Owner: adopt that
+	// player so the unit counts toward their army and fights for their team. This must run before
+	// Super, which spawns the AI controller and makes it the Owner instead.
+	if (HasAuthority() && !OwningPlayer)
+	{
+		AHeroRTSPlayerState* FromOwner = Cast<AHeroRTSPlayerState>(GetOwner());
+		if (const AController* OwnerController = Cast<AController>(GetOwner()))
+		{
+			FromOwner = OwnerController->GetPlayerState<AHeroRTSPlayerState>();
+		}
+		if (FromOwner)
+		{
+			SetOwningPlayer(FromOwner);
+		}
+	}
+
 	Super::PostInitializeComponents();
 
 	GetCharacterMovement()->MaxWalkSpeed = MoveSpeed;
@@ -117,20 +133,6 @@ void AHeroUnit::BeginPlay()
 
 	if (HasAuthority())
 	{
-		// Spawned by a building with the player's controller (or player state) as Owner:
-		// adopt that player so the unit counts toward their army and fights for their team.
-		if (!OwningPlayer)
-		{
-			AHeroRTSPlayerState* FromOwner = Cast<AHeroRTSPlayerState>(GetOwner());
-			if (const AController* OwnerController = Cast<AController>(GetOwner()))
-			{
-				FromOwner = OwnerController->GetPlayerState<AHeroRTSPlayerState>();
-			}
-			if (FromOwner)
-			{
-				SetOwningPlayer(FromOwner);
-			}
-		}
 		// Units placed in the level or spawned without the subsystem still count.
 		if (UArmySubsystem* Army = GetWorld()->GetSubsystem<UArmySubsystem>())
 		{

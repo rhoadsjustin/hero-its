@@ -1,4 +1,5 @@
 #include "Misc/AutomationTest.h"
+#include "Buildings/HeroBarracks.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -184,6 +185,39 @@ bool FHeroRTSArmyOrdersTest::RunTest(const FString& Parameters)
 
 	A->OrderStop();
 	TestTrue(TEXT("Stop makes the unit idle"), A->GetOrder().Type == EHeroUnitOrderType::Idle);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeroRTSArmyBarracksCapTest, "HeroRTS.Army.BarracksRespectsCap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FHeroRTSArmyBarracksCapTest::RunTest(const FString& Parameters)
+{
+	HeroRTSArmyTest::FTestWorld T;
+	UArmySubsystem* Army = T.World->GetSubsystem<UArmySubsystem>();
+	AHeroRTSPlayerState* PS = T.SpawnPlayer(0, 1);
+	PS->AddResources(FResourceAmount(100000, 100000));
+
+	AHeroBarracks* Barracks = T.World->SpawnActor<AHeroBarracks>(FVector(0.f, 0.f, 250.f), FRotator::ZeroRotator);
+	if (!TestNotNull(TEXT("Barracks spawned"), Barracks))
+	{
+		return false;
+	}
+	Barracks->SetOwningPlayer(PS);
+	Barracks->SetUnitClass(AHeroUnit::StaticClass());
+
+	// One unit already in the field, so the queue only has room for cap - 1.
+	TestNotNull(TEXT("Field unit"), Army->SpawnUnitFor(PS, AHeroUnit::StaticClass(), T.Spot(10)));
+	const int32 Cap = Army->GetArmyCap(PS);
+	for (int32 i = 1; i < Cap; ++i)
+	{
+		TestTrue(TEXT("Queue under the cap"), Barracks->QueueUnit() == EBarracksTrainResult::Queued);
+	}
+	TestEqual(TEXT("Queued units are counted"), Army->CountQueuedUnits(PS), Cap - 1);
+	TestTrue(TEXT("Queue refuses at the cap"), Barracks->QueueUnit() == EBarracksTrainResult::ArmyCapReached);
+
+	PS->SetHeroLevel(2);
+	TestTrue(TEXT("Hero level up makes room"), Barracks->QueueUnit() == EBarracksTrainResult::Queued);
 	return true;
 }
 

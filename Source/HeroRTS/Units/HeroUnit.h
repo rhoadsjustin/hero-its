@@ -60,6 +60,8 @@ public:
 
 	// IGenericTeamAgentInterface
 	virtual FGenericTeamId GetGenericTeamId() const override { return FGenericTeamId(TeamId); }
+	/** Server only. Same as SetTeamId; lets buildings set the team without including this header. */
+	virtual void SetGenericTeamId(const FGenericTeamId& NewTeamId) override { SetTeamId(NewTeamId.GetId()); }
 
 	// --- Ownership and team (server writes) ---
 
@@ -182,14 +184,7 @@ protected:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Unit|Stats")
 	float MoveSpeed = 450.f;
 
-	/** Price at the barracks. Buildings read it; units don't spend anything themselves. */
-	UPROPERTY(Config, EditDefaultsOnly, BlueprintReadOnly, Category = "Unit|Stats")
-	FResourceAmount TrainingCost = FResourceAmount(60, 20);
-
 	/** Seconds the body stays after death. */
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Unit|Stats")
 	float CorpseLifeSpan = 2.f;
-
-public:
-	const FResourceAmount& GetTrainingCost() const { return TrainingCost; }
 };
