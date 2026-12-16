@@ -6,3 +6,5 @@
 - Disk is tight after the engine install (about 13 GB free). Don't trim engine plugins; Chaos
   destruction needs Takes through ChaosCaching.
 - Design lives in `HERO_RTS_HANDOFF.md`. Keep game rules server-side (GameMode, GameState, PlayerState).
+- To play a whole match headless after building, run `scripts/cloud/playtest.sh` (see docs/playtest.md).
+  It exits 0 only if the bot wins; read the `PLAYTEST|EVENT` lines for what happened.
