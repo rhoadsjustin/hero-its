@@ -1,0 +1,261 @@
+#include "Art/HeroArtShowcase.h"
+
+#include "Art/HeroCharacterArtComponent.h"
+#include "Buildings/HeroBarracks.h"
+#include "Buildings/HeroBuilding.h"
+#include "Buildings/HeroTower.h"
+#include "Buildings/HeroTownHall.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Economy/HeroWorker.h"
+#include "Economy/ResourceNode.h"
+#include "Engine/DamageEvents.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
+#include "Hero/HeroCharacter.h"
+#include "HeroRTS.h"
+#include "HighResScreenshot.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
+#include "Units/HeroUnit.h"
+
+namespace
+{
+	const FLinearColor Red(0.9f, 0.1f, 0.1f);
+
+	UStaticMeshComponent* FindMeshNamed(AActor* Actor, const TCHAR* Name)
+	{
+		TArray<UStaticMeshComponent*> Meshes;
+		Actor->GetComponents(Meshes);
+		for (UStaticMeshComponent* Mesh : Meshes)
+		{
+			if (Mesh->GetFName() == Name)
+			{
+				return Mesh;
+			}
+		}
+		return nullptr;
+	}
+
+	void Tint(AActor* Actor, const FLinearColor& Color)
+	{
+		TArray<UMeshComponent*> Meshes;
+		Actor->GetComponents(Meshes);
+		for (UMeshComponent* Mesh : Meshes)
+		{
+			UHeroCharacterArtComponent::ApplyTeamColor(Mesh, Color);
+		}
+	}
+}
+
+bool UHeroArtShowcase::ShouldCreateSubsystem(UObject* Outer) const
+{
+	return FParse::Param(FCommandLine::Get(), TEXT("HeroArtShowcase")) && Super::ShouldCreateSubsystem(Outer);
+}
+
+void UHeroArtShowcase::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	if (InWorld.IsGameWorld())
+	{
+		At(0.5f, [this]() { Setup(); });
+	}
+}
+
+void UHeroArtShowcase::At(float Seconds, TFunction<void()> Step)
+{
+	FTimerHandle Handle;
+	GetWorld()->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda(MoveTemp(Step)), Seconds, false);
+}
+
+FVector UHeroArtShowcase::Ground(const FVector& Point) const
+{
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Point + FVector(0, 0, 3000), Point - FVector(0, 0, 3000), ECC_WorldStatic))
+	{
+		return Hit.ImpactPoint;
+	}
+	return Point;
+}
+
+void UHeroArtShowcase::Shot(const FString& Name, const FVector& From, const FVector& LookAt, float Fov)
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!Camera || !PC)
+	{
+		return;
+	}
+	Camera->SetActorLocationAndRotation(Base + From, (LookAt - From).Rotation());
+	Camera->GetCameraComponent()->SetFieldOfView(Fov);
+	PC->SetViewTarget(Camera);
+	// Let a frame render from the new spot before capturing.
+	At(0.34f, [Name]()
+	{
+		const FString File = FPaths::ScreenShotDir() / TEXT("HeroArt") / Name + TEXT(".png");
+		FScreenshotRequest::RequestScreenshot(File, false, false);
+		UE_LOG(LogHeroRTS, Display, TEXT("ARTSHOW| shot %s"), *File);
+	});
+}
+
+void UHeroArtShowcase::Setup()
+{
+	UWorld* World = GetWorld();
+	FVector Start = FVector::ZeroVector;
+	if (TActorIterator<APlayerStart> It(World); It)
+	{
+		Start = It->GetActorLocation();
+	}
+	// Off to the side of the player start, away from the enemy stand-ins (they are at +X).
+	Base = Ground(Start + FVector(0.f, -4500.f, 0.f));
+	UE_LOG(LogHeroRTS, Display, TEXT("ARTSHOW| stage at %s"), *Base.ToString());
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	// A grass-coloured floor so the stage does not depend on the map.
+	if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+	{
+		AStaticMeshActor* Floor = World->SpawnActor<AStaticMeshActor>(Base + FVector(500.f, 0.f, -4.f), FRotator::ZeroRotator, Params);
+		Floor->SetMobility(EComponentMobility::Movable);
+		Floor->GetStaticMeshComponent()->SetStaticMesh(Cube);
+		Floor->SetActorScale3D(FVector(80.f, 80.f, 0.08f));
+		if (UMaterialInterface* Shape = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+		{
+			UMaterialInstanceDynamic* Grass = UMaterialInstanceDynamic::Create(Shape, Floor);
+			Grass->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.09f, 0.16f, 0.05f));
+			Floor->GetStaticMeshComponent()->SetMaterial(0, Grass);
+		}
+	}
+
+	// Buildings behind the line, doors toward the camera (-X).
+	auto Building = [&](TSubclassOf<AHeroBuilding> Class, const FVector& Offset)
+	{
+		const FVector Extent = AHeroBuilding::GetFootprintOf(Class);
+		AHeroBuilding* B = World->SpawnActor<AHeroBuilding>(Class, Base + Offset + FVector(0, 0, Extent.Z), FRotator(0, 180, 0), Params);
+		if (B)
+		{
+			B->SetTeamId(0);
+		}
+		return B;
+	};
+	Building(AHeroTownHall::StaticClass(), FVector(1900.f, 0.f, 0.f));
+	AHeroBuilding* Barracks = Building(AHeroBarracks::StaticClass(), FVector(1700.f, 1500.f, 0.f));
+	Building(AHeroTower::StaticClass(), FVector(1300.f, -1300.f, 0.f));
+
+	// Line-up, facing the camera: three Warlords (Age 1, 2, 3), two soldiers, two workers.
+	const FRotator FaceCamera(0.f, 180.f, 0.f);
+	const float HeroY[] = {-330.f, -190.f, -50.f};
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		AHeroCharacter* Hero = World->SpawnActor<AHeroCharacter>(AHeroCharacter::StaticClass(), Base + FVector(0.f, HeroY[Index], 100.f), FaceCamera, Params);
+		if (!Hero)
+		{
+			continue;
+		}
+		Heroes.Add(Hero);
+		if (Index >= 1)
+		{
+			Hero->ApplyWeaponForAge(EFactionAge::Age2);
+		}
+		if (Index == 2)
+		{
+			// Age 3 has no stats yet, so put the warhammer in the hand by hand and drop the shield.
+			UStaticMeshComponent* Weapon = FindMeshNamed(Hero, TEXT("WeaponMesh"));
+			UStaticMeshComponent* Shield = FindMeshNamed(Hero, TEXT("ShieldMesh"));
+			UStaticMesh* Hammer = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Weapons/SM_Warhammer.SM_Warhammer"));
+			if (Weapon && Hammer)
+			{
+				Weapon->SetStaticMesh(Hammer);
+			}
+			if (Shield)
+			{
+				Shield->SetVisibility(false);
+			}
+		}
+	}
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		AHeroUnit* Unit = World->SpawnActor<AHeroUnit>(AHeroUnit::StaticClass(), Base + FVector(0.f, 90.f + Index * 120.f, 95.f), FaceCamera, Params);
+		if (Unit)
+		{
+			Unit->SetTeamId(0);
+			Soldiers.Add(Unit);
+		}
+	}
+	AResourceNode* Tree = World->SpawnActor<AResourceNode>(AResourceNode::StaticClass(), Base + FVector(700.f, -700.f, 50.f), FRotator::ZeroRotator, Params);
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		AHeroWorker* Worker = World->SpawnActor<AHeroWorker>(AHeroWorker::StaticClass(), Base + FVector(Index * 250.f, 380.f + Index * 30.f, 75.f), FaceCamera, Params);
+		if (Worker && Index == 1 && Tree)
+		{
+			Worker->OrderGather(Tree);
+		}
+	}
+
+	Camera = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Base, FRotator::ZeroRotator, Params);
+
+	// Script, in game seconds from now.
+	At(1.0f, [this, Barracks]()
+	{
+		// The stage heroes have no player, so give them colours by hand: two blue, one red.
+		for (int32 Index = 0; Index < Heroes.Num(); ++Index)
+		{
+			Tint(Heroes[Index], UHeroCharacterArtComponent::TeamColor(Index == 2 ? 1 : 0));
+		}
+		if (Barracks)
+		{
+			Tint(Barracks, Red);
+		}
+	});
+	At(1.5f, [this]() { Shot(TEXT("01_lineup"), FVector(-760.f, 0.f, 190.f), FVector(0.f, 0.f, 110.f), 50.f); });
+	At(2.5f, [this]() { Shot(TEXT("02_warlord_age1"), FVector(-300.f, -230.f, 175.f), FVector(0.f, -330.f, 120.f), 40.f); });
+	At(3.5f, [this]() { Shot(TEXT("03_warlord_age2_age3"), FVector(-330.f, -30.f, 175.f), FVector(0.f, -120.f, 120.f), 45.f); });
+	At(4.4f, [this]()
+	{
+		auto Play = [](AActor* Actor, EHeroArtAction Action)
+		{
+			if (UHeroCharacterArtComponent* Art = Actor ? Actor->FindComponentByClass<UHeroCharacterArtComponent>() : nullptr)
+			{
+				Art->PlayAction(Action);
+			}
+		};
+		Play(Heroes.IsValidIndex(0) ? Heroes[0].Get() : nullptr, EHeroArtAction::Bash);
+		Play(Heroes.IsValidIndex(1) ? Heroes[1].Get() : nullptr, EHeroArtAction::WarCry);
+		Play(Heroes.IsValidIndex(2) ? Heroes[2].Get() : nullptr, EHeroArtAction::Attack);
+		Play(Soldiers.IsValidIndex(0) ? Soldiers[0].Get() : nullptr, EHeroArtAction::Attack);
+	});
+	// Shot() captures 0.34 s later: strike frames of Attack (0.4-0.53 s) and Bash (0.3-0.4 s).
+	At(4.42f, [this]() { Shot(TEXT("04_actions"), FVector(-620.f, -60.f, 170.f), FVector(0.f, -60.f, 110.f), 50.f); });
+	At(5.5f, [this]()
+	{
+		for (AHeroUnit* Unit : Soldiers)
+		{
+			Unit->OrderMove(Base + FVector(-150.f, 900.f, 0.f));
+		}
+	});
+	At(6.3f, [this]() { Shot(TEXT("05_walk"), FVector(-700.f, 300.f, 150.f), FVector(0.f, 500.f, 90.f), 45.f); });
+	At(7.5f, [this]() { Shot(TEXT("06_buildings"), FVector(-1500.f, -2600.f, 900.f), FVector(1600.f, 150.f, 300.f), 55.f); });
+	At(8.5f, [this]() { Shot(TEXT("07_command_view"), FVector(-1500.f, -300.f, 2600.f), FVector(900.f, 0.f, 0.f), 60.f); });
+	At(9.5f, [this]()
+	{
+		if (Soldiers.IsValidIndex(1))
+		{
+			Soldiers[1]->TakeDamage(100000.f, FDamageEvent(), nullptr, nullptr);
+		}
+	});
+	At(10.4f, [this]() { Shot(TEXT("08_fallen_soldier"), FVector(-650.f, 450.f, 320.f), FVector(-150.f, 900.f, 40.f), 50.f); });
+	At(12.0f, [this]() { Shot(TEXT("09_worker_gathering"), FVector(250.f, -250.f, 260.f), FVector(700.f, -700.f, 80.f), 55.f); });
+	At(13.5f, []()
+	{
+		UE_LOG(LogHeroRTS, Display, TEXT("ARTSHOW| done"));
+		FPlatformMisc::RequestExit(false);
+	});
+}

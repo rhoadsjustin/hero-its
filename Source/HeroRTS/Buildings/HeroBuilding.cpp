@@ -1,6 +1,7 @@
 #include "Buildings/HeroBuilding.h"
 
 #include "Abilities/WarlordCombatLibrary.h"
+#include "Art/HeroCharacterArtComponent.h"
 #include "Buildings/BuildingTeams.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -27,14 +28,17 @@ AHeroBuilding::AHeroBuilding()
 	Box->SetCanEverAffectNavigation(true);
 	RootComponent = Box;
 
-	// Placeholder art: the engine cube stretched to the footprint. Real meshes replace it in a
-	// Blueprint subclass later.
+	// The model from ArtMesh (set in Config/DefaultGame.ini), or the engine cube stretched to the
+	// footprint when there is none. Collision is the box alone.
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	Mesh->SetupAttachment(Box);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCanEverAffectNavigation(false);
+	Mesh->SetMobility(EComponentMobility::Movable); // its mesh is swapped at construction
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	if (Cube.Succeeded())
 	{
+		PlaceholderMesh = Cube.Object;
 		Mesh->SetStaticMesh(Cube.Object);
 	}
 }
@@ -60,11 +64,36 @@ void AHeroBuilding::OnConstruction(const FTransform& Transform)
 	}
 }
 
+void AHeroBuilding::BeginPlay()
+{
+	Super::BeginPlay();
+	ApplyTeamColor();
+}
+
 void AHeroBuilding::ApplyFootprint()
 {
 	Box->SetBoxExtent(FootprintExtent);
+	if (UStaticMesh* Art = ArtMesh.IsNull() ? nullptr : ArtMesh.LoadSynchronous())
+	{
+		// Models are built to the footprint with their origin on the ground; the box is centred.
+		Mesh->SetStaticMesh(Art);
+		Mesh->SetRelativeScale3D(FVector::OneVector);
+		Mesh->SetRelativeLocation(FVector(0.f, 0.f, -FootprintExtent.Z));
+		ApplyTeamColor();
+		return;
+	}
 	// The engine cube is 100 cm wide and centred on its origin.
+	Mesh->SetStaticMesh(PlaceholderMesh);
+	Mesh->SetRelativeLocation(FVector::ZeroVector);
 	Mesh->SetRelativeScale3D(FootprintExtent / 50.f);
+}
+
+void AHeroBuilding::ApplyTeamColor()
+{
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		UHeroCharacterArtComponent::ApplyTeamColor(Mesh, UHeroCharacterArtComponent::TeamColor(TeamId));
+	}
 }
 
 FResourceAmount AHeroBuilding::GetCostOf(TSubclassOf<AHeroBuilding> BuildingClass)
@@ -89,6 +118,7 @@ void AHeroBuilding::SetOwningPlayer(AHeroRTSPlayerState* InOwner)
 	if (InOwner)
 	{
 		TeamId = InOwner->GetTeamId();
+		ApplyTeamColor();
 	}
 }
 
@@ -97,6 +127,7 @@ void AHeroBuilding::SetTeamId(uint8 NewTeamId)
 	if (HasAuthority())
 	{
 		TeamId = NewTeamId;
+		ApplyTeamColor();
 	}
 }
 

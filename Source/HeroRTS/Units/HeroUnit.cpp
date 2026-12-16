@@ -1,6 +1,7 @@
 #include "Units/HeroUnit.h"
 
 #include "Abilities/WarlordCombatLibrary.h"
+#include "Art/HeroCharacterArtComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -84,6 +85,11 @@ AHeroUnit::AHeroUnit()
 		Body->SetMaterial(0, ShapeMaterial.Object);
 		SelectionRing->SetMaterial(0, ShapeMaterial.Object);
 	}
+
+	// Skinned soldier model from Content/Art; the placeholder cylinder stays if it is missing.
+	ArtComponent = CreateDefaultSubobject<UHeroCharacterArtComponent>(TEXT("Art"));
+	ArtComponent->Art = FHeroCharacterArtSet::ForCharacter(TEXT("Soldier"));
+	ArtComponent->AddPlaceholder(Body);
 }
 
 void AHeroUnit::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -329,6 +335,10 @@ void AHeroUnit::ApplyDeadState()
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 	SelectionRing->SetHiddenInGame(true);
+	if (ArtComponent)
+	{
+		ArtComponent->SetDead(true);
+	}
 	// Placeholder death: tip the body over.
 	Body->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
 	Body->SetRelativeLocation(FVector(0.f, 0.f, -60.f));
