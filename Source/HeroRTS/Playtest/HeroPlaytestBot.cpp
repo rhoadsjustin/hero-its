@@ -26,6 +26,8 @@
 #include "Hero/HeroCharacter.h"
 #include "HeroRTS.h"
 #include "UnrealClient.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "InputCoreTypes.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
@@ -165,6 +167,62 @@ void AHeroPlaytestBot::TakeShot(const TCHAR* Label)
 	const FString File = FString::Printf(TEXT("%s/HeroPlaytest/%04d_%s.png"), *FPaths::ScreenShotDir(), FMath::RoundToInt(Now()), Label);
 	FScreenshotRequest::RequestScreenshot(File, /*bShowUI*/ true, /*bAddFilenameSuffix*/ false);
 	UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|SHOT|%.1f|%s"), Now(), *File);
+	// Also an overview from a high camera, a couple of frames later (see TickOverviewShot).
+	if (OverviewStep == 0)
+	{
+		OverviewStep = 1;
+		OverviewLabel = FString(Label) + TEXT("_overview");
+	}
+}
+
+void AHeroPlaytestBot::TickOverviewShot()
+{
+	if (!PC || OverviewStep == 0)
+	{
+		return;
+	}
+	if (OverviewStep == 1)
+	{
+		// Look at the action: the hero and whatever it is heading for, or the base early on.
+		const AHeroCharacter* Hero = GetHero();
+		FVector Focus = bTownHallPlaced && MyTownHall ? (MyTownHall->GetActorLocation() + StartLocation) * 0.5f : StartLocation;
+		if (Hero && (bAssault || (bRaidSpawned && !bRaidOver)))
+		{
+			Focus = IsValid(HeroTarget) ? (Hero->GetActorLocation() + HeroTarget->GetActorLocation()) * 0.5f : Hero->GetActorLocation();
+		}
+		if (!OverviewCamera)
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			OverviewCamera = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FTransform::Identity, Params);
+			if (OverviewCamera)
+			{
+				OverviewCamera->GetCameraComponent()->SetFieldOfView(70.f);
+				OverviewCamera->GetCameraComponent()->bConstrainAspectRatio = false;
+			}
+		}
+		if (!OverviewCamera)
+		{
+			OverviewStep = 0;
+			return;
+		}
+		const FVector Eye = Focus + FVector(-2200.f, -2200.f, 2600.f);
+		OverviewCamera->SetActorLocationAndRotation(Eye, (Focus - Eye).Rotation());
+		SavedViewTarget = PC->GetViewTarget();
+		PC->SetViewTarget(OverviewCamera);
+		OverviewStep = 2;
+	}
+	else if (OverviewStep == 2)
+	{
+		const FString File = FString::Printf(TEXT("%s/HeroPlaytest/%04d_%s.png"), *FPaths::ScreenShotDir(), FMath::RoundToInt(Now()), *OverviewLabel);
+		FScreenshotRequest::RequestScreenshot(File, true, false);
+		OverviewStep = 3;
+	}
+	else
+	{
+		PC->SetViewTarget(IsValid(SavedViewTarget) ? SavedViewTarget.Get() : PC->GetPawn());
+		OverviewStep = 0;
+	}
 }
 
 AHeroCharacter* AHeroPlaytestBot::GetHero() const
@@ -212,7 +270,8 @@ void AHeroPlaytestBot::Tick(float DeltaSeconds)
 		SnapshotTimer = 5.f;
 		Snapshot();
 	}
-	if (bShots && ShotEvery > 0.f)
+	TickOverviewShot();
+	if (bShots && ShotEvery > 0.f && OverviewStep == 0)
 	{
 		ShotTimer -= DeltaSeconds;
 		if (ShotTimer <= 0.f)

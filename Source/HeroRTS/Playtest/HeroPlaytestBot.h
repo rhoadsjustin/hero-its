@@ -13,6 +13,7 @@ class AHeroTownHall;
 class AHeroUnit;
 class AHeroWorker;
 class AProgressionStandIn;
+class ACameraActor;
 class UBuildingPlacementComponent;
 
 /**
@@ -77,6 +78,7 @@ protected:
 	int32 CountMine(UClass* Class) const;
 	void Event(const TCHAR* Name, const FString& Details = FString());
 	void TakeShot(const TCHAR* Label);
+	void TickOverviewShot();
 	float Now() const;
 
 	EStep Step = EStep::Setup;
@@ -140,6 +142,10 @@ protected:
 	bool bShots = false;
 	float ShotEvery = 0.f;
 	float ShotTimer = 0.f;
+	int32 OverviewStep = 0;
+	FString OverviewLabel;
+	UPROPERTY(Transient) TObjectPtr<ACameraActor> OverviewCamera;
+	UPROPERTY(Transient) TObjectPtr<AActor> SavedViewTarget;
 	bool bClickCheckDone = false;
 	float ClickCheckAt = -1.f;
 	int32 ClickCheckCombo = 0;
