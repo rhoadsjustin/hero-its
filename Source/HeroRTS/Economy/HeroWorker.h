@@ -1,0 +1,132 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Game/HeroRTSTypes.h"
+#include "HeroWorker.generated.h"
+
+class AHeroRTSPlayerState;
+class AResourceNode;
+class UResourceDropOffComponent;
+class UStaticMeshComponent;
+
+UENUM(BlueprintType)
+enum class EWorkerState : uint8
+{
+	/** Nothing to do: no node in reach, or told to stop. */
+	Idle,
+	MovingToNode,
+	Gathering,
+	/** Carrying a load back to the nearest town hall (drop-off) of its team. */
+	Returning
+};
+
+/**
+ * A worker that gathers wood or stone from resource nodes and carries it to its team's
+ * drop-off (the town hall), crediting the owning player's resources on delivery.
+ *
+ * The gather loop runs on the server only. With bAutoGather the worker looks for the nearest
+ * node of PreferredResource when idle; selection and orders (Units/) can call OrderGather.
+ * Numbers come from config ([/Script/HeroRTS.HeroWorker] in DefaultGame.ini).
+ */
+UCLASS(Config = Game)
+class HERORTS_API AHeroWorker : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AHeroWorker();
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Server only. Sets the player credited for deliveries; the worker takes that player's team. */
+	void SetOwningPlayer(AHeroRTSPlayerState* InPlayer);
+
+	UFUNCTION(BlueprintPure, Category = "Economy")
+	AHeroRTSPlayerState* GetOwningPlayer() const;
+
+	UFUNCTION(BlueprintPure, Category = "Economy")
+	uint8 GetTeamId() const { return TeamId; }
+
+	/** Server only. Gather from Node until it runs out, then from the nearest node of the same type. */
+	void OrderGather(AResourceNode* Node);
+
+	/** Server only. Drops the current job (keeps anything carried) and stops auto-gathering. */
+	void OrderStop();
+
+	UFUNCTION(BlueprintPure, Category = "Economy")
+	EWorkerState GetWorkerState() const { return WorkerState; }
+
+	UFUNCTION(BlueprintPure, Category = "Economy")
+	FResourceAmount GetCarried() const { return Carried; }
+
+	/** One step of the gather loop. Tick calls it on the server; tests call it directly. */
+	void StepGather(float DeltaSeconds);
+
+	int32 GetCarryCapacity() const { return CarryCapacity; }
+	float GetGatherSeconds() const { return GatherSeconds; }
+
+protected:
+	virtual void BeginPlay() override;
+
+	UPROPERTY(VisibleAnywhere, Category = "Economy")
+	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+
+	/** Look for work on its own when idle. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy")
+	bool bAutoGather = true;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy")
+	EHeroResource PreferredResource = EHeroResource::Wood;
+
+	/** Team used to pick a drop-off and, when no owner was set, to find the owning player. */
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "Economy")
+	uint8 TeamId = 0;
+
+	/** Amount carried per trip. */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Economy")
+	int32 CarryCapacity = 10;
+
+	/** Seconds spent at the node to fill one load. */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Economy")
+	float GatherSeconds = 3.f;
+
+	/** How close (cm, from the worker to the edge of the target's collision) the worker must be to use a node or drop-off. */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Economy")
+	float InteractRange = 150.f;
+
+	/** How far an idle or redirected worker looks for a new node. */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Economy")
+	float SearchRadius = 6000.f;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Economy")
+	EWorkerState WorkerState = EWorkerState::Idle;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Economy")
+	FResourceAmount Carried;
+
+private:
+	bool IsInRange(const AActor* Target) const;
+	void MoveTowards(const AActor* Target);
+	void StopMoving();
+	void SetWorkerState(EWorkerState NewState);
+	bool PickNode();
+	void Deliver();
+
+	UPROPERTY()
+	TWeakObjectPtr<AHeroRTSPlayerState> OwningPlayer;
+
+	UPROPERTY()
+	TWeakObjectPtr<AResourceNode> TargetNode;
+
+	/** Type of the last node worked, so a depleted node is replaced by one of the same kind. */
+	EHeroResource WorkingResource = EHeroResource::Wood;
+
+	float GatherTimer = 0.f;
+
+	/** The navmesh refused the last move request (no navmesh yet), so steer in a straight line. */
+	bool bSteerDirectly = false;
+
+	TWeakObjectPtr<const AActor> MoveGoal;
+};

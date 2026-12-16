@@ -14,11 +14,12 @@ public class HeroRTS : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"NetCore",
-			"AIModule",
-			"GameplayAbilities",
-			"GameplayTags",
+			"DeveloperSettings",
+			"AIModule", // IGenericTeamAgentInterface for friend-or-foe; AI controllers for workers
 			"GameplayTasks",
-			"DeveloperSettings"
+			"NavigationSystem",
+			"GameplayAbilities",
+			"GameplayTags"
 		});
 
 		PublicIncludePaths.Add(ModuleDirectory);
