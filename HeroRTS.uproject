@@ -20,6 +20,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "GameplayAbilities",
+			"Enabled": true
+		},
+		{
 			"Name": "GeometryCollectionPlugin",
 			"Enabled": true
 		},

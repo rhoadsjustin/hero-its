@@ -17,7 +17,9 @@ public class HeroRTS : ModuleRules
 			"DeveloperSettings",
 			"AIModule", // IGenericTeamAgentInterface for friend-or-foe; AI controllers for workers
 			"GameplayTasks",
-			"NavigationSystem"
+			"NavigationSystem",
+			"GameplayAbilities",
+			"GameplayTags"
 		});
 
 		PublicIncludePaths.Add(ModuleDirectory);
