@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Game/HeroRTSTypes.h"
+#include "Progression/HeroRTSMatchOutcome.h"
 #include "HeroRTSGameMode.generated.h"
 
 class AHeroPlayerController;
+class AHeroRTSPlayerState;
 
 /**
  * The rules of the match. Exists only on the server (or the listen-server host in single-player),
@@ -29,7 +31,56 @@ public:
 	/** Server: called after a player's view mode changed. Applies rule side effects. */
 	virtual void OnViewModeChanged(AHeroPlayerController* Controller, EHeroViewMode NewMode);
 
+	// --- Kills, XP, respawn and the win check ---
+
+	/**
+	 * Server. Every damageable actor (hero, unit, building, dummy) calls this once, when its
+	 * health reaches zero. Killer is the EventInstigator from TakeDamage and may be null.
+	 * Gives the killing player XP, handles hero death and respawn, town hall loss, and the win check.
+	 */
+	virtual void ReportKill(AActor* Victim, AController* Killer);
+
+	/** Server. A town hall that keeps its team's hero respawning. Call when it is finished building. */
+	void RegisterTownHall(AActor* TownHall, uint8 TeamId);
+
+	/** Server. Marks Hero as its team's hero. Player heroes are registered automatically on spawn. */
+	void RegisterHero(AActor* Hero, uint8 TeamId, AController* HeroController);
+
+	/** Whether a team's hero would respawn if it died now. */
+	bool CanTeamRespawnHero(uint8 TeamId) const { return Outcome.CanRespawn(TeamId); }
+
+	/** XP the killer of Victim earns, from UHeroRTSProgressionSettings. */
+	int32 GetXPForKill(const AActor* Victim) const;
+
+	bool IsMatchOver() const { return bMatchOver; }
+
 protected:
+	virtual void StartPlay() override;
+	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
+	virtual void SetPlayerDefaults(APawn* PlayerPawn) override;
+
+	void AwardKillXP(AActor* Victim, AController* Killer);
+	void HandleHeroDeath(AActor* Hero, uint8 TeamId, AController* HeroController);
+	void RespawnPlayerHero(TWeakObjectPtr<AController> HeroController, uint8 TeamId);
+	bool FindRespawnTransform(uint8 TeamId, FTransform& OutTransform) const;
+	void CheckForWinner();
+	void SpawnStandInsIfMissing();
+
+	/** Fallback for heroes and town halls that are destroyed without a ReportKill call. */
+	UFUNCTION()
+	void HandleTrackedActorDestroyed(AActor* DestroyedActor);
+
+	struct FTrackedHero
+	{
+		uint8 TeamId = 0;
+		TWeakObjectPtr<AController> Controller;
+	};
+
+	FHeroRTSMatchOutcome Outcome;
+	TMap<TWeakObjectPtr<AActor>, FTrackedHero> LivingHeroes;
+	TMap<TWeakObjectPtr<AActor>, uint8> StandingTownHalls;
+	bool bMatchOver = false;
+
 	/**
 	 * GUESS: the hero stands still (stops moving) while its player is in command view.
 	 * The handoff doesn't say whether the hero should keep acting, e.g. auto-attack, meanwhile.

@@ -1,4 +1,6 @@
 #include "Misc/AutomationTest.h"
+#include "Buildings/HeroTower.h"
+#include "Buildings/HeroTownHall.h"
 #include "Economy/HeroWorker.h"
 #include "Economy/ResourceDropOffComponent.h"
 #include "Economy/ResourceHUD.h"
@@ -6,6 +8,8 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "GameFramework/DamageType.h"
+#include "Kismet/GameplayStatics.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -170,6 +174,37 @@ bool FHeroRTSEconomyTeamTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Stopped worker idles"), Worker->GetWorkerState() == EWorkerState::Idle);
 	Worker->StepGather(1.f);
 	TestTrue(TEXT("Stopped worker stays idle"), Worker->GetWorkerState() == EWorkerState::Idle);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHeroRTSEconomyTownHallTest, "HeroRTS.Economy.TownHallDropOff",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FHeroRTSEconomyTownHallTest::RunTest(const FString& Parameters)
+{
+	HeroRTSEconomyTest::FTestWorld W;
+	const FTransform At(FVector(0.f, 0.f, 400.f));
+	AHeroTownHall* Hall = W.World->SpawnActorDeferred<AHeroTownHall>(AHeroTownHall::StaticClass(), At, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	Hall->SetTeamId(2);
+	Hall->FinishSpawning(At);
+	if (!Hall->HasActorBegunPlay())
+	{
+		Hall->DispatchBeginPlay();
+	}
+
+	UResourceDropOffComponent* DropOff = UResourceDropOffComponent::FindNearest(W.World, FVector::ZeroVector, 2);
+	TestTrue(TEXT("Town hall is a drop-off for its team"), DropOff && DropOff->GetOwner() == Hall);
+	TestNull(TEXT("Not for another team"), UResourceDropOffComponent::FindNearest(W.World, FVector::ZeroVector, 0));
+
+	const FTransform EnemyAt(FVector(3000.f, 0.f, 400.f));
+	AHeroTower* Enemy = W.World->SpawnActorDeferred<AHeroTower>(AHeroTower::StaticClass(), EnemyAt, nullptr, nullptr,
+		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	Enemy->SetTeamId(1);
+	Enemy->FinishSpawning(EnemyAt);
+	UGameplayStatics::ApplyDamage(Hall, Hall->GetMaxHealth() * 2.f, nullptr, Enemy, UDamageType::StaticClass());
+	TestTrue(TEXT("Town hall razed"), Hall->IsDestroyed());
+	TestNull(TEXT("Razed town hall takes no deliveries"), UResourceDropOffComponent::FindNearest(W.World, FVector::ZeroVector, 2));
 	return true;
 }
 

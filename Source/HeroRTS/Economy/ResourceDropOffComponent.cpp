@@ -24,7 +24,7 @@ UResourceDropOffComponent* UResourceDropOffComponent::FindNearest(const UWorld* 
 		UResourceDropOffComponent* DropOff = *It;
 		AActor* Owner = DropOff ? DropOff->GetOwner() : nullptr;
 		if (!IsValid(DropOff) || !IsValid(Owner) || DropOff->GetWorld() != World
-			|| !DropOff->IsRegistered() || DropOff->TeamId != TeamId)
+			|| !DropOff->IsRegistered() || !DropOff->bAcceptsDeliveries || DropOff->TeamId != TeamId)
 		{
 			continue;
 		}
