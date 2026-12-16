@@ -36,3 +36,10 @@ trains them, and they can't be selected), buying Age 2 (no key or button), the e
 Lines start with `PLAYTEST|`: `EVENT` (milestones and checks), `SNAP` (every 5 s: resources, XP, army,
 positions), `ENT` (where things were placed) and one `RESULT` line (`WIN`, `LOSS`, `TIMEOUT` or `FAIL_*`).
 The script exits 0 only on a win. The full log is `/tmp/herorts-playtest.log`.
+
+## Screenshots
+
+`scripts/cloud/playtest-render.sh` plays the same match with real rendering: Vulkan on the CPU (Mesa
+lavapipe) on a virtual X display. It saves a screenshot every 15 game seconds and at each milestone to
+`Saved/Screenshots/LinuxEditor/HeroPlaytest/`. It manages about one frame a second, so a match takes about
+45 minutes. Install the driver and display once per container: `apt-get install -y mesa-vulkan-drivers xvfb xauth`.
