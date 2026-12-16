@@ -12,6 +12,7 @@ class AHeroRTSPlayerState;
 class UAbilitySystemComponent;
 class UCameraComponent;
 class UGameplayAbility;
+class UHeroCharacterArtComponent;
 class UInputAction;
 class UInputMappingContext;
 class USpringArmComponent;
@@ -173,6 +174,10 @@ protected:
 	/** Left arm. Placeholder shape per age unless the weapon settings name a mesh. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Warlord")
 	TObjectPtr<UStaticMeshComponent> ShieldMesh;
+
+	/** Puts the skinned Warlord model on the Mesh and animates it (Content/Art/Characters/Warlord). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Art")
+	TObjectPtr<UHeroCharacterArtComponent> ArtComponent;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Warlord")
 	TObjectPtr<UAbilitySystemComponent> AbilitySystem;

@@ -1,6 +1,7 @@
 #include "Economy/HeroWorker.h"
 
 #include "AIController.h"
+#include "Art/HeroCharacterArtComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Economy/ResourceDropOffComponent.h"
@@ -40,6 +41,11 @@ AHeroWorker::AHeroWorker()
 	{
 		PlaceholderBody->SetStaticMesh(CylinderMesh.Object);
 	}
+
+	// Skinned worker model from Content/Art; the placeholder cylinder stays if it is missing.
+	ArtComponent = CreateDefaultSubobject<UHeroCharacterArtComponent>(TEXT("Art"));
+	ArtComponent->Art = FHeroCharacterArtSet::ForCharacter(TEXT("Worker"));
+	ArtComponent->AddPlaceholder(PlaceholderBody);
 }
 
 void AHeroWorker::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -63,6 +69,8 @@ void AHeroWorker::Tick(float DeltaSeconds)
 	{
 		StepGather(DeltaSeconds);
 	}
+	// Chops while gathering and standing still; walking takes over while it moves.
+	ArtComponent->SetWorking(WorkerState == EWorkerState::Gathering);
 }
 
 void AHeroWorker::SetOwningPlayer(AHeroRTSPlayerState* InPlayer)

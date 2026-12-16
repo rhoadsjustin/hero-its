@@ -1,4 +1,5 @@
 #include "Units/HeroUnitAIController.h"
+#include "Art/HeroCharacterArtComponent.h"
 
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
@@ -174,9 +175,17 @@ void AHeroUnitAIController::TickAttack(AHeroUnit* Unit)
 	{
 		LastAttackTime = Now;
 		UGameplayStatics::ApplyDamage(Target, Unit->GetOutgoingDamage(), this, Unit, UDamageType::StaticClass());
+		UHeroCharacterArtComponent* Art = Unit->FindComponentByClass<UHeroCharacterArtComponent>();
+		if (Art && Art->IsArtApplied())
+		{
+			Art->PlayAction(EHeroArtAction::Attack);
+		}
 #if ENABLE_DRAW_DEBUG
-		// Placeholder hit feedback until there is an attack animation.
-		DrawDebugLine(GetWorld(), Unit->GetActorLocation(), Target->GetActorLocation(), FColor::Red, false, 0.15f, 0, 3.f);
+		else
+		{
+			// Placeholder hit feedback when there is no attack animation.
+			DrawDebugLine(GetWorld(), Unit->GetActorLocation(), Target->GetActorLocation(), FColor::Red, false, 0.15f, 0, 3.f);
+		}
 #endif
 	}
 }

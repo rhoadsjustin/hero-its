@@ -8,6 +8,7 @@
 
 class AHeroRTSPlayerState;
 class AHeroUnit;
+class UHeroCharacterArtComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
@@ -140,6 +141,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Unit")
 	TObjectPtr<UStaticMeshComponent> Body;
+
+	/** Skinned model and animations (Content/Art/Characters/Soldier). Cosmetic only. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Art")
+	TObjectPtr<UHeroCharacterArtComponent> ArtComponent;
 
 	UPROPERTY(VisibleAnywhere, Category = "Unit")
 	TObjectPtr<UStaticMeshComponent> SelectionRing;

@@ -1,0 +1,145 @@
+"""Builds every model and animation and exports FBX files for Unreal.
+
+Usage (no Blender UI needed; `pip install bpy` gives Blender as a Python module):
+    python Art/Blender/build_art.py [out_dir] [--preview]
+out_dir defaults to Art/Export. --preview also renders PNG previews with Cycles on the CPU.
+Then run scripts/cloud/import-art.sh to bring the FBX files into Content/Art.
+"""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+import artlib as A  # noqa: E402
+import buildings as B  # noqa: E402
+import characters as C  # noqa: E402
+
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+OUT = os.path.abspath(args[0] if args else os.path.join(HERE, '..', 'Export'))
+PREVIEW = '--preview' in sys.argv
+os.makedirs(OUT, exist_ok=True)
+
+CHARACTERS = {
+    # name: (builder, base pose, {animation: keys})
+    'Warlord': (C.warlord, C.guard, lambda b: {
+        'Idle': C.idle(b), 'Walk': C.walk(b), 'Attack': C.attack(b), 'Bash': C.bash(b),
+        'WarCry': C.war_cry(b), 'Death': C.death(b)}),
+    'Soldier': (C.soldier, C.guard, lambda b: {
+        'Idle': C.idle(b), 'Walk': C.walk(b), 'Attack': C.attack(b), 'Death': C.death(b)}),
+    'Worker': (C.worker, C.relaxed, lambda b: {
+        'Idle': C.idle(b), 'Walk': C.walk(b, swing_arms=True), 'Work': C.chop(b), 'Death': C.death(b)}),
+}
+
+STATIC = {
+    'SM_IronSword': C.sword_parts,
+    'SM_RoundShield': C.round_shield_parts,
+    'SM_SteelAxe': C.axe_parts,
+    'SM_KiteShield': C.kite_shield_parts,
+    'SM_Warhammer': C.warhammer_parts,
+    'SM_TownHall': B.town_hall,
+    'SM_Barracks': B.barracks,
+    'SM_Tower': B.tower,
+}
+
+
+# ---------------------------------------------------------------------------------------------
+# Preview rendering (optional)
+# ---------------------------------------------------------------------------------------------
+def preview(path, target_height, frame_pose=None, dist=2.6, yaw_deg=35, team=(0.1, 0.35, 1.0)):
+    import math
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.device = 'CPU'
+    scene.cycles.samples = 24
+    scene.render.resolution_x = 640
+    scene.render.resolution_y = 640
+    scene.render.filepath = path
+    for mat, tint in ((A.MAT_ART, None), (A.MAT_TEAM, team)):
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bsdf = nt.nodes.get('Principled BSDF')
+        attr = nt.nodes.new('ShaderNodeVertexColor')
+        attr.layer_name = 'Col'
+        if tint:
+            mix = nt.nodes.new('ShaderNodeMix')
+            mix.data_type = 'RGBA'
+            mix.blend_type = 'MULTIPLY'
+            mix.inputs['Factor'].default_value = 1.0
+            nt.links.new(attr.outputs['Color'], mix.inputs[6])
+            mix.inputs[7].default_value = (*team, 1)
+            nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
+        else:
+            nt.links.new(attr.outputs['Color'], bsdf.inputs['Base Color'])
+            inv = nt.nodes.new('ShaderNodeMath')
+            inv.operation = 'SUBTRACT'
+            inv.inputs[0].default_value = 1.0
+            nt.links.new(attr.outputs['Alpha'], inv.inputs[1])
+            nt.links.new(inv.outputs[0], bsdf.inputs['Metallic'])
+        bsdf.inputs['Roughness'].default_value = 0.6
+    world = bpy.data.worlds.new('W') if not scene.world else scene.world
+    scene.world = world
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs[0].default_value = (0.55, 0.65, 0.8, 1)
+    world.node_tree.nodes['Background'].inputs[1].default_value = 0.8
+    sun_data = bpy.data.lights.new('Sun', 'SUN')
+    sun_data.energy = 3.5
+    sun = bpy.data.objects.new('Sun', sun_data)
+    sun.rotation_euler = (math.radians(50), 0, math.radians(-30))
+    scene.collection.objects.link(sun)
+    ground = A.part(A.box((40, 40, 0.02), loc=(0, 0, -0.01)), (0.35, 0.42, 0.25))
+    ground.name = 'PreviewGround'
+    cam_data = bpy.data.cameras.new('Cam')
+    cam = bpy.data.objects.new('Cam', cam_data)
+    scene.collection.objects.link(cam)
+    yaw = math.radians(yaw_deg)
+    target = Vector((0, 0, target_height * 0.5))
+    cam.location = target + Vector((math.sin(yaw) * dist, -math.cos(yaw) * dist, target_height * 0.35))
+    cam.rotation_euler = (target - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    scene.camera = cam
+    bpy.ops.render.render(write_still=True)
+    for ob in (sun, ground, cam):
+        bpy.data.objects.remove(ob)
+
+
+def build_character(name, builder, base, anims):
+    A.reset()
+    j = builder()
+    mesh = A.join('SK_' + name)
+    arm = A.make_armature(C.skeleton(j))
+    A.skin(mesh, arm)
+    A.export_fbx(os.path.join(OUT, 'SK_%s.fbx' % name), [arm, mesh])
+    for anim, keys in anims(base()).items():
+        A.key_action(arm, 'A_%s_%s' % (name, anim), keys)
+        A.export_fbx(os.path.join(OUT, 'A_%s_%s.fbx' % (name, anim)), [arm], anim=True, mesh=False)
+        if PREVIEW and anim in ('Idle', 'Attack', 'Work', 'WarCry'):
+            frame = {'Idle': 0, 'Attack': 12, 'Work': 0, 'WarCry': 8}[anim]
+            bpy.context.scene.frame_set(frame)
+            preview(os.path.join(OUT, 'preview_%s_%s.png' % (name, anim)), j['H'], dist=j['H'] * 1.6)
+    print('built', name)
+
+
+def build_static(name, fn):
+    A.reset()
+    fn()
+    ob = A.join(name)
+    A.export_fbx(os.path.join(OUT, name + '.fbx'), [ob])
+    if PREVIEW:
+        dims = ob.dimensions
+        h = max(dims.z, 0.5)
+        d = max(dims.x, dims.y, dims.z) * 1.7 + 0.5
+        preview(os.path.join(OUT, 'preview_%s.png' % name), h, dist=d, yaw_deg=125 if name.startswith('SM_T') or name.startswith('SM_B') else 60)
+    print('built', name)
+
+
+only = os.environ.get('ART_ONLY')
+for n, (builder, base, anims) in CHARACTERS.items():
+    if not only or only in n:
+        build_character(n, builder, base, anims)
+for n, fn in STATIC.items():
+    if not only or only in n:
+        build_static(n, fn)
+print('ART BUILD OK ->', OUT)
