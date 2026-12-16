@@ -25,6 +25,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "Hero/HeroCharacter.h"
 #include "HeroRTS.h"
+#include "UnrealClient.h"
 #include "InputCoreTypes.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
@@ -133,6 +134,8 @@ void AHeroPlaytestBot::BeginPlay()
 	Super::BeginPlay();
 	StartTime = GetWorld()->GetTimeSeconds();
 	FParse::Value(FCommandLine::Get(), TEXT("HeroPlaytestMaxSeconds="), MaxMatchSeconds);
+	bShots = FParse::Param(FCommandLine::Get(), TEXT("HeroPlaytestShots"));
+	FParse::Value(FCommandLine::Get(), TEXT("HeroPlaytestShotEvery="), ShotEvery);
 	Event(TEXT("BotStarted"), FString::Printf(TEXT("max_seconds=%.0f"), MaxMatchSeconds));
 }
 
@@ -144,6 +147,24 @@ float AHeroPlaytestBot::Now() const
 void AHeroPlaytestBot::Event(const TCHAR* Name, const FString& Details)
 {
 	UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|EVENT|%.1f|%s|%s"), Now(), Name, *Details);
+	static const TSet<FString> ShotEvents = { TEXT("Built"), TEXT("UnitReady"), TEXT("RaidStart"), TEXT("RespawnTest"),
+		TEXT("Age2"), TEXT("WarCry"), TEXT("EnemyTownHallRazed"), TEXT("MatchWon"), TEXT("ArmyOrder") };
+	if (ShotEvents.Contains(Name))
+	{
+		TakeShot(Name);
+	}
+}
+
+void AHeroPlaytestBot::TakeShot(const TCHAR* Label)
+{
+	// -HeroPlaytestShots: needs a real renderer (for example Vulkan on lavapipe with -RenderOffscreen).
+	if (!bShots || FApp::CanEverRender() == false)
+	{
+		return;
+	}
+	const FString File = FString::Printf(TEXT("%s/HeroPlaytest/%04d_%s.png"), *FPaths::ScreenShotDir(), FMath::RoundToInt(Now()), Label);
+	FScreenshotRequest::RequestScreenshot(File, /*bShowUI*/ true, /*bAddFilenameSuffix*/ false);
+	UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|SHOT|%.1f|%s"), Now(), *File);
 }
 
 AHeroCharacter* AHeroPlaytestBot::GetHero() const
@@ -190,6 +211,15 @@ void AHeroPlaytestBot::Tick(float DeltaSeconds)
 	{
 		SnapshotTimer = 5.f;
 		Snapshot();
+	}
+	if (bShots && ShotEvery > 0.f)
+	{
+		ShotTimer -= DeltaSeconds;
+		if (ShotTimer <= 0.f)
+		{
+			ShotTimer = ShotEvery;
+			TakeShot(PC && PC->IsInCommandView() ? TEXT("command") : TEXT("hero"));
+		}
 	}
 	if (Now() > MaxMatchSeconds && Step != EStep::Done)
 	{

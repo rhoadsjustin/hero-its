@@ -76,6 +76,7 @@ protected:
 	AProgressionStandIn* FindNearestAliveDummy() const;
 	int32 CountMine(UClass* Class) const;
 	void Event(const TCHAR* Name, const FString& Details = FString());
+	void TakeShot(const TCHAR* Label);
 	float Now() const;
 
 	EStep Step = EStep::Setup;
@@ -136,6 +137,9 @@ protected:
 	float EnemyTownHallHealthAtAssault = 0.f;
 	TMap<FName, float> Milestones;
 	TMap<int32, FString> RaiderTargets;
+	bool bShots = false;
+	float ShotEvery = 0.f;
+	float ShotTimer = 0.f;
 	bool bClickCheckDone = false;
 	float ClickCheckAt = -1.f;
 	int32 ClickCheckCombo = 0;
