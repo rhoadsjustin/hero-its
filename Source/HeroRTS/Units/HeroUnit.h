@@ -114,7 +114,7 @@ public:
 	float GetAttackDamage() const { return AttackDamage; }
 
 	/** Damage of the next hit, after buffs. Override point for War Cry and similar effects. */
-	virtual float GetOutgoingDamage() const { return AttackDamage; }
+	virtual float GetOutgoingDamage() const;
 	float GetAttackRange() const { return AttackRange; }
 	float GetAttackCooldown() const { return AttackCooldown; }
 	float GetAggroRange() const { return AggroRange; }
