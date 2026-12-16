@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "Game/HeroRTSTypes.h"
+#include "ResourceHUD.generated.h"
+
+class AHeroRTSPlayerState;
+
+/**
+ * Draws the local player's wood and stone counts in the top-left corner. The counts are cached
+ * from AHeroRTSPlayerState::OnResourcesChanged, not polled every frame.
+ *
+ * GUESS: a plain canvas HUD for milestone 1. It can become a UMG widget once there is art;
+ * other pieces can subclass this HUD to draw their own panels.
+ */
+UCLASS()
+class HERORTS_API AResourceHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void DrawHUD() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Starts following PlayerState's resources. Called on its own once the player state exists. */
+	void BindToPlayerState(AHeroRTSPlayerState* PlayerState);
+
+	/** The counts as last broadcast. */
+	const FResourceAmount& GetShownResources() const { return Shown; }
+
+	/** The line drawn on screen, e.g. "Wood 120   Stone 40". */
+	FString GetCountsText() const;
+
+private:
+	void HandleResourcesChanged(AHeroRTSPlayerState* PlayerState);
+	void Unbind();
+
+	TWeakObjectPtr<AHeroRTSPlayerState> BoundPlayerState;
+	FDelegateHandle ResourcesChangedHandle;
+	FResourceAmount Shown;
+};
