@@ -206,7 +206,7 @@ void AHeroPlaytestBot::TickOverviewShot()
 			OverviewStep = 0;
 			return;
 		}
-		const FVector Eye = Focus + FVector(-2200.f, -2200.f, 2600.f);
+		const FVector Eye = Focus + FVector(-600.f, -3600.f, 3000.f);
 		OverviewCamera->SetActorLocationAndRotation(Eye, (Focus - Eye).Rotation());
 		SavedViewTarget = PC->GetViewTarget();
 		PC->SetViewTarget(OverviewCamera);
