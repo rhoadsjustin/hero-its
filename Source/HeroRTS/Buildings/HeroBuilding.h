@@ -36,6 +36,7 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent,
 		AController* EventInstigator, AActor* DamageCauser) override;
 
@@ -92,6 +93,9 @@ protected:
 
 	void ApplyFootprint();
 
+	/** Tints the art mesh's "Team" material slot with the building's team colour. */
+	void ApplyTeamColor();
+
 	UPROPERTY(VisibleAnywhere, Category = "Building")
 	TObjectPtr<UBoxComponent> Box;
 
@@ -116,6 +120,17 @@ protected:
 
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Building")
 	FVector FootprintExtent = FVector(300.f, 300.f, 250.f);
+
+	/**
+	 * The building's model (Content/Art/Buildings), origin at the centre of the footprint on the
+	 * ground, front facing +X. Empty or missing = the engine cube stretched to the footprint.
+	 */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Art")
+	TSoftObjectPtr<UStaticMesh> ArtMesh;
+
+	/** The cube used when there is no art. */
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> PlaceholderMesh;
 
 	/**
 	 * Optional actor spawned where the building stood when it is destroyed. Meant for a

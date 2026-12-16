@@ -8,6 +8,7 @@
 class AHeroRTSPlayerState;
 class AResourceNode;
 class UResourceDropOffComponent;
+class UHeroCharacterArtComponent;
 class UStaticMeshComponent;
 
 UENUM(BlueprintType)
@@ -72,6 +73,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Economy")
 	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+
+	/** Skinned model and animations (Content/Art/Characters/Worker). Cosmetic only. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Art")
+	TObjectPtr<UHeroCharacterArtComponent> ArtComponent;
 
 	/** Look for work on its own when idle. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Economy")

@@ -8,6 +8,7 @@
 #include "Abilities/WarlordGameplayTags.h"
 #include "Animation/AnimMontage.h"
 #include "Camera/CameraComponent.h"
+#include "Art/HeroCharacterArtComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LocalPlayer.h"
@@ -91,6 +92,11 @@ AHeroCharacter::AHeroCharacter()
 
 	Attributes = CreateDefaultSubobject<UWarlordAttributeSet>(TEXT("Attributes"));
 
+	// Skinned Warlord model from Content/Art; the placeholder cylinder stays if it is missing.
+	ArtComponent = CreateDefaultSubobject<UHeroCharacterArtComponent>(TEXT("Art"));
+	ArtComponent->Art = FHeroCharacterArtSet::ForCharacter(TEXT("Warlord"));
+	ArtComponent->AddPlaceholder(PlaceholderBody);
+
 	ApplyWeaponArt();
 }
 
@@ -136,6 +142,10 @@ void AHeroCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	InitCombat();
+	if (ArtComponent && ArtComponent->ApplyArt())
+	{
+		ApplyWeaponArt(); // weapon and shield move from the capsule into the hands
+	}
 	if (AHeroRTSPlayerState* PS = GetPlayerState<AHeroRTSPlayerState>())
 	{
 		BindToPlayerState(PS);
@@ -314,6 +324,19 @@ void AHeroCharacter::ApplyWeaponArt()
 		ShieldMesh->SetRelativeTransform(ShieldArt ? FTransform(FVector(35.f, -40.f, 10.f))
 			: FTransform(FRotator::ZeroRotator, FVector(35.f, -40.f, 0.f), FVector(0.06f, 0.55f, 1.0f)));
 	}
+
+	// With the skinned model on, the weapon and shield ride the hand and forearm bones.
+	if (ArtComponent && ArtComponent->IsArtApplied())
+	{
+		if (WeaponArt)
+		{
+			ArtComponent->AttachToBone(WeaponMesh, TEXT("weapon_r"));
+		}
+		if (ShieldArt)
+		{
+			ArtComponent->AttachToBone(ShieldMesh, TEXT("shield_l"));
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -348,6 +371,10 @@ int32 AHeroCharacter::StartSwing()
 	LastComboIndex = Index;
 	LastSwingTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	SwingCosmeticTime = SwingCosmeticSeconds;
+	if (ArtComponent)
+	{
+		ArtComponent->PlayAction(EHeroArtAction::Attack);
+	}
 
 	const FWarlordWeaponStats& Weapon = GetCurrentWeaponStats();
 	if (Weapon.ComboMontages.IsValidIndex(Index))
@@ -367,11 +394,19 @@ int32 AHeroCharacter::StartSwing()
 void AHeroCharacter::PlayShieldBashCosmetic()
 {
 	BashCosmeticTime = BashCosmeticSeconds;
+	if (ArtComponent)
+	{
+		ArtComponent->PlayAction(EHeroArtAction::Bash);
+	}
 }
 
 void AHeroCharacter::PlayWarCryCosmetic()
 {
 	// PLACEHOLDER: no sound or effect yet. A Niagara burst and a shout go here.
+	if (ArtComponent)
+	{
+		ArtComponent->PlayAction(EHeroArtAction::WarCry);
+	}
 }
 
 void AHeroCharacter::Tick(float DeltaSeconds)
@@ -379,7 +414,9 @@ void AHeroCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	// PLACEHOLDER animation: the weapon sweeps across the front; the shield punches forward.
-	if (SwingCosmeticTime > 0.f || BashCosmeticTime > 0.f)
+	// Not needed once the skinned model is on: its own animations swing the weapon.
+	const bool bHasModel = ArtComponent && ArtComponent->IsArtApplied();
+	if (!bHasModel && (SwingCosmeticTime > 0.f || BashCosmeticTime > 0.f))
 	{
 		SwingCosmeticTime = FMath::Max(0.f, SwingCosmeticTime - DeltaSeconds);
 		BashCosmeticTime = FMath::Max(0.f, BashCosmeticTime - DeltaSeconds);
@@ -470,6 +507,10 @@ void AHeroCharacter::OnRep_IsDead()
 void AHeroCharacter::ApplyDeadState()
 {
 	SetCanBeDamaged(false);
+	if (ArtComponent)
+	{
+		ArtComponent->SetDead(true);
+	}
 	if (AbilitySystem)
 	{
 		AbilitySystem->CancelAllAbilities();
