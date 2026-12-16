@@ -14,6 +14,7 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Player/CommandViewCamera.h"
+#include "Units/ArmyCommandComponent.h"
 
 namespace HeroInput
 {
@@ -57,6 +58,8 @@ AHeroPlayerController::AHeroPlayerController()
 	bShowMouseCursor = false;
 	bEnableClickEvents = false;
 	DefaultMouseCursor = EMouseCursor::Default;
+
+	ArmyCommand = CreateDefaultSubobject<UArmyCommandComponent>(TEXT("ArmyCommand"));
 }
 
 AHeroCharacter* AHeroPlayerController::GetHero() const
@@ -365,9 +368,8 @@ void AHeroPlayerController::OnCommandSelect(const FInputActionValue& Value)
 		return;
 	}
 
-	// STUB: selection of units and buildings comes with milestone 1 task 6.
-	UE_LOG(LogHeroRTS, Log, TEXT("Command view select at %s (%s)"),
-		*Hit.ImpactPoint.ToCompactString(), *GetNameSafe(Hit.GetActor()));
+	const bool bAdditive = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	ArmyCommand->HandleSelectClick(Hit, bAdditive);
 	DrawDebugCircle(GetWorld(), Hit.ImpactPoint + FVector(0, 0, 5), 60.f, 24, FColor::Cyan,
 		false, 0.75f, 0, 4.f, FVector::YAxisVector, FVector::XAxisVector, false);
 }
@@ -381,20 +383,10 @@ void AHeroPlayerController::OnCommandOrder(const FInputActionValue& Value)
 	}
 
 	// Local feedback right away; the server decides what the order actually does.
-	DrawDebugSphere(GetWorld(), Hit.ImpactPoint, 40.f, 12, FColor::Green, false, 0.75f);
-	ServerIssueOrderAt(Hit.ImpactPoint);
-}
-
-void AHeroPlayerController::ServerIssueOrderAt_Implementation(FVector_NetQuantize Location)
-{
-	// The server owns the rules: ignore orders from players who are not in command view.
-	if (!IsInCommandView())
+	if (ArmyCommand->HandleOrderClick(Hit))
 	{
-		return;
+		DrawDebugSphere(GetWorld(), Hit.ImpactPoint, 40.f, 12, FColor::Green, false, 0.75f);
 	}
-
-	// STUB: forward to the selected units once they exist.
-	UE_LOG(LogHeroRTS, Log, TEXT("Server: %s ordered move/attack at %s"), *GetName(), *Location.ToCompactString());
 }
 
 bool AHeroPlayerController::GetCommandCursorHit(FHitResult& OutHit) const
