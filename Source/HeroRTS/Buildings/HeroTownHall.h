@@ -4,6 +4,8 @@
 #include "Buildings/HeroBuilding.h"
 #include "HeroTownHall.generated.h"
 
+class UResourceDropOffComponent;
+
 /**
  * The faction's heart. Workers drop resources here (economy piece), the hero respawns here while
  * it stands, and razing the enemy's is half the win condition (progression piece). Both of those
@@ -32,4 +34,9 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void HandleDestroyedOnServer() override;
+
+	/** Workers of this team deliver wood and stone here (Economy/). */
+	UPROPERTY(VisibleAnywhere, Category = "Town Hall")
+	TObjectPtr<UResourceDropOffComponent> DropOff;
 };

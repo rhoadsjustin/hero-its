@@ -1,5 +1,6 @@
 #include "Buildings/HeroTownHall.h"
 
+#include "Economy/ResourceDropOffComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Game/HeroRTSGameMode.h"
@@ -12,6 +13,8 @@ AHeroTownHall::AHeroTownHall()
 	MaxHealth = 3000.f;
 	Cost = FResourceAmount(400, 300);
 	FootprintExtent = FVector(500.f, 500.f, 350.f);
+
+	DropOff = CreateDefaultSubobject<UResourceDropOffComponent>(TEXT("DropOff"));
 }
 
 AHeroTownHall* AHeroTownHall::FindTownHallForTeam(const UWorld* World, uint8 InTeamId)
@@ -41,6 +44,9 @@ void AHeroTownHall::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// The team is set by placement (or in the level) before BeginPlay.
+	DropOff->SetTeamId(GetTeamId());
+
 	// GUESS: buildings finish instantly in milestone 1, so "placed" means "finished".
 	if (HasAuthority() && !IsDestroyed())
 	{
@@ -51,4 +57,11 @@ void AHeroTownHall::BeginPlay()
 			GameMode->RegisterTownHall(this, GetTeamId());
 		}
 	}
+}
+
+void AHeroTownHall::HandleDestroyedOnServer()
+{
+	Super::HandleDestroyedOnServer();
+	// A razed town hall takes no more deliveries; workers look for another or wait.
+	DropOff->SetAcceptsDeliveries(false);
 }
