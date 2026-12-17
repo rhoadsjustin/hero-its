@@ -35,6 +35,14 @@ public:
 	/** Second line: age, hero level and XP, army and workers. */
 	FString GetStatusText() const;
 
+	/** Match clock text, "m:ss" (or "h:mm:ss" past an hour). */
+	static FString FormatMatchClock(float Seconds);
+
+	/** "Victory" or "Defeat" once a team has won; empty while the match is on. */
+	static FString GetResultTitle(int32 WinningTeam, uint8 MyTeam);
+
+	/** End-of-match stat lines for one player. */
+	static TArray<FString> GetStatsLines(const FHeroRTSMatchStats& Stats, float MatchSeconds);
 	/** "Selected: 3 soldiers, 1 worker", or empty when nothing is selected. */
 	static FString GetSelectionText(int32 Units, int32 Workers);
 
@@ -42,6 +50,9 @@ public:
 	FString GetCommandHelpText() const;
 
 private:
+	/** Darkened screen with a title, lines under it and a key prompt at the bottom. */
+	void DrawCentrePanel(const FString& Title, const FLinearColor& TitleColor, const TArray<FString>& Lines, const FString& Prompt);
+
 	void HandleResourcesChanged(AHeroRTSPlayerState* PlayerState);
 	void Unbind();
 

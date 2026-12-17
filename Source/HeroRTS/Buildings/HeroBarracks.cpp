@@ -142,6 +142,10 @@ APawn* AHeroBarracks::FinishCurrentUnit()
 			{
 				Agent->SetGenericTeamId(Team);
 			}
+			if (Player)
+			{
+				Player->RecordUnitTrained();
+			}
 			OnUnitTrained.Broadcast(this, Unit);
 		}
 	}

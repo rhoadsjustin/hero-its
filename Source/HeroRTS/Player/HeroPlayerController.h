@@ -48,6 +48,16 @@ public:
 
 	UArmyCommandComponent* GetArmyCommand() const { return ArmyCommand; }
 
+	/** Local: whether the pause / end-of-match menu keys are active. */
+	bool IsMenuActive() const { return bMenuContextActive; }
+
+	/** Pause or resume the match (server decides; single-player only for now). */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestPause(bool bPause);
+
+	/** Restart the match (server decides: after the match ends, or any time in single-player). */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestRestart();
 	/** Local: true while the left button is held for a box select that has moved far enough. */
 	bool GetSelectionBox(FVector2D& OutCornerA, FVector2D& OutCornerB) const;
 
@@ -72,6 +82,12 @@ protected:
 	void OnCommandZoomStep(const FInputActionValue& Value);
 	void OnCommandZoomAxis(const FInputActionValue& Value);
 	void OnCommandRotate(const FInputActionValue& Value);
+	void OnMenu(const FInputActionValue& Value);
+	void OnRestart(const FInputActionValue& Value);
+
+	/** Adds the menu keys while paused or after the match, and takes them away otherwise. */
+	void UpdateMenuContext();
+
 	void OnCommandSelect(const FInputActionValue& Value);
 	void OnCommandSelectReleased(const FInputActionValue& Value);
 	void OnCommandSelectArmy(const FInputActionValue& Value);
@@ -93,6 +109,9 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> GlobalContext;
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> ThirdPersonContext;
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> CommandContext;
+	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> MenuContext;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> MenuAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> RestartAction;
 
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ToggleViewAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveAction;
@@ -121,6 +140,7 @@ protected:
 
 	FVector2D PendingPan = FVector2D::ZeroVector;
 
+	bool bMenuContextActive = false;
 	/** Mouse position when the select button went down; valid while bSelectHeld. */
 	FVector2D SelectPressPosition = FVector2D::ZeroVector;
 	bool bSelectHeld = false;

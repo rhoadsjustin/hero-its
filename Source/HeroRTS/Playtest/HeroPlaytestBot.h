@@ -123,6 +123,13 @@ protected:
 	bool bRespawnTestDone = false;
 	bool bWarCryUsed = false;
 	bool bTabKeyWorks = false;
+
+	/** Pause check: 0 not started, 1 P pressed, 2 paused (resume pressed), 3 done. */
+	int32 PauseCheckStage = 0;
+	int32 PausedFrames = 0;
+
+	/** Presses P once early in the match and checks the game pauses and resumes. */
+	void TickPauseCheck();
 	bool bTabChecked = false;
 	int32 LastLevel = 1;
 	int32 SwingsPressed = 0;

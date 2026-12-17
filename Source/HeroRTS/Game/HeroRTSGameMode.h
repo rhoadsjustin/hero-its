@@ -54,12 +54,36 @@ public:
 
 	bool IsMatchOver() const { return bMatchOver; }
 
+	// --- Pause and restart ---
+
+	/**
+	 * GUESS: pausing is for single-player only (one human player), and not once the match is over.
+	 * Multiplayer pause is a later design call.
+	 */
+	static bool IsPauseAllowed(int32 HumanPlayers, bool bInMatchOver) { return HumanPlayers <= 1 && !bInMatchOver; }
+
+	/** Restart is allowed once the match is over, or at any time in single-player (from the pause menu). */
+	static bool IsRestartAllowed(int32 HumanPlayers, bool bInMatchOver) { return bInMatchOver || HumanPlayers <= 1; }
+
+	/** Server: pauses or resumes for Requester, if the rules allow it. Returns true if the state changed. */
+	bool RequestPause(APlayerController* Requester, bool bPause);
+
+	/** Server: reloads the map for a fresh match, if the rules allow it. Returns true if it started. */
+	bool RequestRestart(APlayerController* Requester);
+
+	/** Human players in the match. */
+	int32 GetHumanPlayerCount() const;
+
+	/** The player credited with a kill by Killer: a player's controller, or the owner of the unit that struck. */
+	static AHeroRTSPlayerState* ResolveKillerPlayer(AController* Killer);
+
 protected:
 	virtual void StartPlay() override;
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 	virtual void SetPlayerDefaults(APawn* PlayerPawn) override;
 
 	void AwardKillXP(AActor* Victim, AController* Killer);
+	void RecordKillStats(AActor* Victim, AController* Killer);
 	void HandleHeroDeath(AActor* Hero, uint8 TeamId, AController* HeroController);
 	void RespawnPlayerHero(TWeakObjectPtr<AController> HeroController, uint8 TeamId);
 	bool FindRespawnTransform(uint8 TeamId, FTransform& OutTransform) const;
