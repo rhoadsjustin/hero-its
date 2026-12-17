@@ -56,15 +56,18 @@ two minutes, most of it loading. The client does a second player's basics throug
 step at a time, and logs `NETCHECK|STEP|<name>|PASS` or `FAIL`:
 
 1. Connect: a hero, a player state, and both players visible.
-2. Resources: the starting stockpile replicated.
-3. CommandView: Tab goes to the server and the view mode comes back (and stays).
-4. PlaceTownHall: the placement request reaches the server and the town hall replicates back.
-5. TrainWorker: V queues a worker at that town hall and the worker shows up.
-6. MoveHero: holding W moves the hero (server-authoritative movement).
-7. PauseRefused: P does not pause a two-player match.
+2. Opponents: the client is on its own team (not the host's) and its hero starts at its own base.
+3. Resources: the starting stockpile replicated.
+4. CommandView: Tab goes to the server and the view mode comes back (and stays).
+5. PlaceTownHall: the placement request reaches the server and the town hall replicates back.
+6. TrainWorker: V queues a worker at that town hall and the worker shows up.
+7. MoveHero: holding W moves the hero (server-authoritative movement).
+8. PauseRefused: P does not pause a two-player match.
 
 The host logs `NETCHECK|HOST` lines (players, teams, the client's town hall). The script exits 0 only
 if the client's `NETCHECK|RESULT` is `PASS`. Logs: `/tmp/herorts-net-host.log`, `/tmp/herorts-net-client.log`.
 
-Known: every player joins team 0, so a second human is the host's ally against the AI. Teams for
-human-vs-human matches are not decided yet.
+Teams: each human gets their own team (decided 2026-12-17: people play against each other), so a
+two-player match is a free-for-all with the AI faction. The second player's base is a `PlayerStart`
+tagged `Player2` if the map has one, otherwise the first ground spot in
+`UHeroRTSProgressionSettings::ExtraPlayerBaseOffsets`, with its own resource nodes.

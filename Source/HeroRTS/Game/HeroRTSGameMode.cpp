@@ -71,12 +71,141 @@ void AHeroRTSGameMode::HandleStartingNewPlayer_Implementation(APlayerController*
 	if (AHeroRTSPlayerState* PS = NewPlayer ? NewPlayer->GetPlayerState<AHeroRTSPlayerState>() : nullptr)
 	{
 		UHeroProgressionComponent::FindOrAdd(PS);
+		AssignTeam(PS);
 		Outcome.AddTeam(PS->GetTeamId());
 		// Enough to put down a town hall: without it nothing in the match can start.
 		PS->AddResources(GetDefault<UHeroRTSProgressionSettings>()->StartingResources);
 	}
 	// Spawns the hero, which reaches SetPlayerDefaults below.
 	Super::HandleStartingNewPlayer_Implementation(NewPlayer);
+}
+
+void AHeroRTSGameMode::AssignTeam(AHeroRTSPlayerState* NewPlayer)
+{
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	if (!NewPlayer || !Settings->bEachPlayerOwnTeam)
+	{
+		if (NewPlayer)
+		{
+			PlayerNumberByTeam.FindOrAdd(NewPlayer->GetTeamId(), 1);
+		}
+		return;
+	}
+	// Teams already in play: other humans and the AI faction's stand-ins.
+	TSet<uint8> Taken;
+	for (const TPair<uint8, int32>& Entry : PlayerNumberByTeam)
+	{
+		Taken.Add(Entry.Key);
+	}
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<AProgressionStandIn> It(World); It; ++It)
+		{
+			if (!It->IsA<ATargetDummy>())
+			{
+				Taken.Add(It->GetTeamId());
+			}
+		}
+	}
+	const uint8 Team = UHeroRTSProgressionSettings::PickFreeTeam(Taken);
+	NewPlayer->SetTeamId(Team);
+	PlayerNumberByTeam.Add(Team, PlayerNumberByTeam.Num() + 1);
+	UE_LOG(LogHeroRTS, Log, TEXT("%s joins as player %d on team %d"), *NewPlayer->GetPlayerName(), PlayerNumberByTeam[Team], Team);
+}
+
+bool AHeroRTSGameMode::FindPlayerBase(int32 PlayerNumber, FTransform& OutTransform)
+{
+	if (const FTransform* Known = PlayerBases.Find(PlayerNumber))
+	{
+		OutTransform = *Known;
+		return true;
+	}
+	UWorld* World = GetWorld();
+	if (!World || PlayerNumber <= 1)
+	{
+		return false;
+	}
+
+	// A start the map tagged for this player wins.
+	const FName Tag(*FString::Printf(TEXT("Player%d"), PlayerNumber));
+	FVector Origin = FVector::ZeroVector;
+	bool bHaveOrigin = false;
+	for (TActorIterator<APlayerStart> It(World); It; ++It)
+	{
+		if (It->PlayerStartTag == Tag)
+		{
+			OutTransform = It->GetActorTransform();
+			PlayerBases.Add(PlayerNumber, OutTransform);
+			return true;
+		}
+		if (!bHaveOrigin)
+		{
+			Origin = It->GetActorLocation();
+			bHaveOrigin = true;
+		}
+	}
+
+	// Otherwise the configured offsets, skipping spots already used or with no ground.
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	// A small map may not reach the full offset, so each one is also tried pulled in towards the
+	// first start, but never closer than MinBaseSeparation.
+	static const float Scales[] = { 1.f, 0.8f, 0.6f, 0.45f };
+	for (int32 i = PlayerNumber - 2; i < Settings->ExtraPlayerBaseOffsets.Num(); ++i)
+	{
+		for (const float Scale : Scales)
+		{
+			const FVector Offset = Settings->ExtraPlayerBaseOffsets[i] * Scale;
+			if (Offset.Size2D() < Settings->MinBaseSeparation)
+			{
+				break;
+			}
+			const FVector Spot = Origin + Offset;
+			bool bUsed = false;
+			for (const TPair<int32, FTransform>& Base : PlayerBases)
+			{
+				bUsed |= FVector::Dist2D(Base.Value.GetLocation(), Spot) < Settings->MinBaseSeparation;
+			}
+			// Ground under the spot and room around it for a town hall and its buildings.
+			FHitResult Hit;
+			bool bRoom = !bUsed && World->LineTraceSingleByChannel(Hit, Spot + FVector(0, 0, 3000), Spot - FVector(0, 0, 5000), ECC_WorldStatic);
+			const float R = Settings->BaseClearRadius;
+			for (const FVector& Around : { FVector(R, 0, 0), FVector(-R, 0, 0), FVector(0, R, 0), FVector(0, -R, 0) })
+			{
+				FHitResult Edge;
+				bRoom = bRoom && World->LineTraceSingleByChannel(Edge, Spot + Around + FVector(0, 0, 3000), Spot + Around - FVector(0, 0, 5000), ECC_WorldStatic);
+			}
+			if (!bRoom)
+			{
+				continue;
+			}
+			// Face the first player's start, where the fight is.
+			const FVector Facing = (Origin - Spot).GetSafeNormal2D();
+			OutTransform = FTransform(Facing.Rotation(), FVector(Spot.X, Spot.Y, Hit.ImpactPoint.Z + 100.f));
+			PlayerBases.Add(PlayerNumber, OutTransform);
+			if (bLaidOutStartingNodes && Settings->bSpawnResourceNodesForExtraPlayers)
+			{
+				// Woods behind the new base, as for the first player.
+				SpawnResourceNodesAround(Hit.ImpactPoint, Facing);
+			}
+			UE_LOG(LogHeroRTS, Log, TEXT("Player %d's base is at %s"), PlayerNumber, *Spot.ToCompactString());
+			return true;
+		}
+	}
+	UE_LOG(LogHeroRTS, Warning, TEXT("No base spot for player %d: using a normal player start"), PlayerNumber);
+	return false;
+}
+
+void AHeroRTSGameMode::RestartPlayer(AController* NewPlayer)
+{
+	const AHeroRTSPlayerState* PS = NewPlayer ? NewPlayer->GetPlayerState<AHeroRTSPlayerState>() : nullptr;
+	const int32* Number = PS ? PlayerNumberByTeam.Find(PS->GetTeamId()) : nullptr;
+	FTransform Base;
+	if (Number && *Number > 1 && FindPlayerBase(*Number, Base))
+	{
+		RestartPlayerAtTransform(NewPlayer, Base);
+		return;
+	}
+	Super::RestartPlayer(NewPlayer);
 }
 
 void AHeroRTSGameMode::SetPlayerDefaults(APawn* PlayerPawn)
@@ -448,9 +577,22 @@ void AHeroRTSGameMode::SpawnResourceNodesIfMissing()
 	{
 		Forward = FVector::ForwardVector;
 	}
-	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
+	bLaidOutStartingNodes = true;
+	const FResourceAmount Total = SpawnResourceNodesAround(Origin, Forward);
+	UE_LOG(LogHeroRTS, Log, TEXT("Map has no resource nodes: laid out %d holding %d wood and %d stone"),
+		Settings->StartingResourceNodes.Num(), Total.Wood, Total.Stone);
+}
 
+FResourceAmount AHeroRTSGameMode::SpawnResourceNodesAround(const FVector& Origin, const FVector& Forward)
+{
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	UWorld* World = GetWorld();
 	FResourceAmount Total;
+	if (!World)
+	{
+		return Total;
+	}
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Forward);
 	for (const FStartingResourceNode& Entry : Settings->StartingResourceNodes)
 	{
 		FVector At = Origin + Forward * Entry.Offset.X + Right * Entry.Offset.Y;
@@ -474,8 +616,7 @@ void AHeroRTSGameMode::SpawnResourceNodesIfMissing()
 		}
 		(Entry.Type == EHeroResource::Wood ? Total.Wood : Total.Stone) += Node->GetRemaining();
 	}
-	UE_LOG(LogHeroRTS, Log, TEXT("Map has no resource nodes: laid out %d holding %d wood and %d stone"),
-		Settings->StartingResourceNodes.Num(), Total.Wood, Total.Stone);
+	return Total;
 }
 
 void AHeroRTSGameMode::SpawnEnemyCommander(AProgressionStandIn* EnemyTownHall)
