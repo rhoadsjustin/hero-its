@@ -14,6 +14,7 @@
 #include "Progression/HeroRTSProgressionSettings.h"
 #include "Progression/EnemyCommander.h"
 #include "Progression/ProgressionStandIns.h"
+#include "Buildings/HeroBuilding.h"
 #include "Units/HeroUnit.h"
 #include "TimerManager.h"
 
@@ -57,6 +58,10 @@ void AHeroRTSGameMode::OnViewModeChanged(AHeroPlayerController* Controller, EHer
 void AHeroRTSGameMode::StartPlay()
 {
 	Super::StartPlay();
+	if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
+	{
+		GS->MarkMatchStarted();
+	}
 	SpawnResourceNodesIfMissing();
 	SpawnStandInsIfMissing();
 }
@@ -138,6 +143,7 @@ void AHeroRTSGameMode::ReportKill(AActor* Victim, AController* Killer)
 		return;
 	}
 
+	RecordKillStats(Victim, Killer);
 	AwardKillXP(Victim, Killer);
 
 	if (const FTrackedHero* Hero = LivingHeroes.Find(Victim))
@@ -157,6 +163,64 @@ void AHeroRTSGameMode::ReportKill(AActor* Victim, AController* Killer)
 	}
 
 	CheckForWinner();
+}
+
+AHeroRTSPlayerState* AHeroRTSGameMode::ResolveKillerPlayer(AController* Killer)
+{
+	if (!Killer)
+	{
+		return nullptr;
+	}
+	if (AHeroRTSPlayerState* PS = Killer->GetPlayerState<AHeroRTSPlayerState>())
+	{
+		return PS;
+	}
+	const AHeroUnit* Unit = Cast<AHeroUnit>(Killer->GetPawn());
+	return Unit ? Unit->GetOwningPlayer() : nullptr;
+}
+
+void AHeroRTSGameMode::RecordKillStats(AActor* Victim, AController* Killer)
+{
+	// The victim's side: who lost what, and which team it was on (to skip friendly kills).
+	int32 VictimTeam = INDEX_NONE;
+	bool bBuilding = false;
+	if (const FTrackedHero* Hero = LivingHeroes.Find(Victim))
+	{
+		VictimTeam = Hero->TeamId;
+		if (AHeroRTSPlayerState* Owner = Hero->Controller.IsValid() ? Hero->Controller->GetPlayerState<AHeroRTSPlayerState>() : nullptr)
+		{
+			Owner->RecordHeroDeath();
+		}
+	}
+	else if (const uint8* TownHallTeam = StandingTownHalls.Find(Victim))
+	{
+		VictimTeam = *TownHallTeam;
+		bBuilding = true;
+	}
+	else if (const AHeroUnit* Unit = Cast<AHeroUnit>(Victim))
+	{
+		VictimTeam = Unit->GetTeamId();
+		if (AHeroRTSPlayerState* Owner = Unit->GetOwningPlayer())
+		{
+			Owner->RecordUnitLost();
+		}
+	}
+	else if (const AHeroBuilding* Building = Cast<AHeroBuilding>(Victim))
+	{
+		VictimTeam = Building->GetTeamId();
+		bBuilding = true;
+	}
+	else if (const AProgressionStandIn* StandIn = Cast<AProgressionStandIn>(Victim))
+	{
+		VictimTeam = StandIn->GetTeamId();
+	}
+
+	// Practice dummies don't count as kills.
+	AHeroRTSPlayerState* KillerPlayer = ResolveKillerPlayer(Killer);
+	if (KillerPlayer && VictimTeam != KillerPlayer->GetTeamId() && !Victim->IsA<ATargetDummy>())
+	{
+		KillerPlayer->RecordKill(bBuilding);
+	}
 }
 
 void AHeroRTSGameMode::AwardKillXP(AActor* Victim, AController* Killer)
@@ -305,16 +369,63 @@ void AHeroRTSGameMode::CheckForWinner()
 	{
 		bMatchOver = true;
 		UE_LOG(LogHeroRTS, Log, TEXT("Team %d wins"), Winner);
-		if (GEngine)
+		// The HUD shows the result and the end-of-match stats from here on.
+		if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
 		{
-			// Placeholder until a HUD shows the result.
-			GEngine->AddOnScreenDebugMessage(-1, 30.f, FColor::Yellow, FString::Printf(TEXT("Team %d wins"), Winner));
+			GS->MarkMatchEnded();
 		}
 	}
 	if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
 	{
 		GS->SetMatchOutcome(Outcome.GetTeams(), bMatchOver ? Outcome.GetWinningTeam() : INDEX_NONE);
 	}
+}
+
+int32 AHeroRTSGameMode::GetHumanPlayerCount() const
+{
+	int32 Count = 0;
+	if (const AGameStateBase* GS = GameState)
+	{
+		for (const APlayerState* PS : GS->PlayerArray)
+		{
+			Count += (PS && !PS->IsABot()) ? 1 : 0;
+		}
+	}
+	return Count;
+}
+
+bool AHeroRTSGameMode::RequestPause(APlayerController* Requester, bool bPause)
+{
+	if (!Requester)
+	{
+		return false;
+	}
+	if (!bPause)
+	{
+		// Anyone may resume.
+		const bool bWasPaused = IsPaused();
+		ClearPause();
+		return bWasPaused && !IsPaused();
+	}
+	if (IsPaused() || !IsPauseAllowed(GetHumanPlayerCount(), bMatchOver))
+	{
+		return false;
+	}
+	return SetPause(Requester);
+}
+
+bool AHeroRTSGameMode::RequestRestart(APlayerController* Requester)
+{
+	UWorld* World = GetWorld();
+	if (!Requester || !World || !IsRestartAllowed(GetHumanPlayerCount(), bMatchOver))
+	{
+		return false;
+	}
+	UE_LOG(LogHeroRTS, Log, TEXT("%s restarts the match"), *GetNameSafe(Requester));
+	ClearPause();
+	// Reloads the current map on the server; clients follow (seamless travel is off).
+	World->ServerTravel(TEXT("?restart"), /*bAbsolute*/ false);
+	return true;
 }
 
 void AHeroRTSGameMode::SpawnResourceNodesIfMissing()

@@ -7,6 +7,39 @@ void AHeroRTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AHeroRTSGameState, TeamOutcomes);
 	DOREPLIFETIME(AHeroRTSGameState, WinningTeam);
+	DOREPLIFETIME(AHeroRTSGameState, MatchStartServerTime);
+	DOREPLIFETIME(AHeroRTSGameState, MatchEndServerTime);
+}
+
+float AHeroRTSGameState::ComputeElapsed(float Start, float End, float Now)
+{
+	if (Start < 0.f)
+	{
+		return 0.f;
+	}
+	return FMath::Max(0.f, (End >= 0.f ? End : Now) - Start);
+}
+
+float AHeroRTSGameState::GetMatchElapsedSeconds() const
+{
+	return ComputeElapsed(MatchStartServerTime, MatchEndServerTime, GetServerWorldTimeSeconds());
+}
+
+void AHeroRTSGameState::MarkMatchStarted()
+{
+	if (HasAuthority())
+	{
+		MatchStartServerTime = GetServerWorldTimeSeconds();
+		MatchEndServerTime = -1.f;
+	}
+}
+
+void AHeroRTSGameState::MarkMatchEnded()
+{
+	if (HasAuthority() && MatchEndServerTime < 0.f)
+	{
+		MatchEndServerTime = GetServerWorldTimeSeconds();
+	}
 }
 
 void AHeroRTSGameState::SetMatchOutcome(const TArray<FHeroRTSTeamOutcome>& InTeams, int32 InWinningTeam)

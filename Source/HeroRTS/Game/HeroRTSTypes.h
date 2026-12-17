@@ -49,3 +49,30 @@ struct HERORTS_API FResourceAmount
 	bool CoveredBy(const FResourceAmount& Available) const { return Available.Wood >= Wood && Available.Stone >= Stone; }
 };
 
+/** One player's tally for the end-of-match screen. Server writes it; it replicates to everyone. */
+USTRUCT(BlueprintType)
+struct HERORTS_API FHeroRTSMatchStats
+{
+	GENERATED_BODY()
+
+	/** Enemies (heroes, units, buildings; not practice dummies) killed by the hero or the player's army. */
+	UPROPERTY(BlueprintReadOnly, Category = "Match")
+	int32 Kills = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match")
+	int32 HeroDeaths = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match")
+	int32 UnitsTrained = 0;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Match")
+	int32 UnitsLost = 0;
+
+	/** Enemy buildings destroyed by the player's side. */
+	UPROPERTY(BlueprintReadOnly, Category = "Match")
+	int32 BuildingsRazed = 0;
+
+	/** Delivered by workers (starting resources don't count). */
+	UPROPERTY(BlueprintReadOnly, Category = "Match")
+	FResourceAmount Gathered;
+};

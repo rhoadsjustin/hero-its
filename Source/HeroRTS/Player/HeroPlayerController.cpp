@@ -14,6 +14,7 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Player/CommandViewCamera.h"
+#include "Game/HeroRTSGameState.h"
 #include "Units/ArmyCommandComponent.h"
 
 namespace HeroInput
@@ -102,11 +103,28 @@ void AHeroPlayerController::BuildDefaultInput()
 	CommandSelectArmyAction = MakeAction(this, TEXT("IA_CommandSelectArmy"), EInputActionValueType::Boolean);
 	CommandSelectIdleWorkersAction = MakeAction(this, TEXT("IA_CommandSelectIdleWorkers"), EInputActionValueType::Boolean);
 
+	MenuAction    = MakeAction(this, TEXT("IA_Menu"), EInputActionValueType::Boolean);
+	RestartAction = MakeAction(this, TEXT("IA_Restart"), EInputActionValueType::Boolean);
+	// Both must work while the game is paused.
+	MenuAction->bTriggerWhenPaused = true;
+	RestartAction->bTriggerWhenPaused = true;
+
 	// Always active: the toggle itself.
 	// GUESS: Tab on keyboard, the View button (left "special" button) on an Xbox pad.
 	GlobalContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Global"));
 	GlobalContext->MapKey(ToggleViewAction, EKeys::Tab);
 	GlobalContext->MapKey(ToggleViewAction, EKeys::Gamepad_Special_Left);
+	// Pause / resume. Escape cancels a building ghost first (the placing context outranks this).
+	// GUESS: Esc or P on keyboard, Start (Menu button) on an Xbox pad.
+	GlobalContext->MapKey(MenuAction, EKeys::Escape);
+	GlobalContext->MapKey(MenuAction, EKeys::P);
+	GlobalContext->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
+
+	// Only while paused or after the match: Enter or A restarts. Outranks every other context,
+	// so A doesn't also jump or select underneath the menu.
+	MenuContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Menu"));
+	MenuContext->MapKey(RestartAction, EKeys::Enter);
+	MenuContext->MapKey(RestartAction, EKeys::Gamepad_FaceButton_Bottom);
 
 	// Third person: same bindings as the UE5 third-person template.
 	ThirdPersonContext = NewObject<UInputMappingContext>(this, TEXT("IMC_ThirdPerson"));
@@ -167,6 +185,8 @@ void AHeroPlayerController::SetupInputComponent()
 	}
 
 	Input->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ThisClass::OnToggleView);
+	Input->BindAction(MenuAction, ETriggerEvent::Started, this, &ThisClass::OnMenu);
+	Input->BindAction(RestartAction, ETriggerEvent::Started, this, &ThisClass::OnRestart);
 
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::OnMove);
 	Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::OnLook);
@@ -483,9 +503,56 @@ bool AHeroPlayerController::GetCommandCursorHit(FHitResult& OutHit) const
 // Tick: apply command camera movement
 // ---------------------------------------------------------------------------------------------
 
+void AHeroPlayerController::OnMenu(const FInputActionValue& Value)
+{
+	ServerRequestPause(!IsPaused());
+}
+
+void AHeroPlayerController::OnRestart(const FInputActionValue& Value)
+{
+	ServerRequestRestart();
+}
+
+void AHeroPlayerController::ServerRequestPause_Implementation(bool bPause)
+{
+	if (AHeroRTSGameMode* GameMode = GetWorld()->GetAuthGameMode<AHeroRTSGameMode>())
+	{
+		GameMode->RequestPause(this, bPause);
+	}
+}
+
+void AHeroPlayerController::ServerRequestRestart_Implementation()
+{
+	if (AHeroRTSGameMode* GameMode = GetWorld()->GetAuthGameMode<AHeroRTSGameMode>())
+	{
+		GameMode->RequestRestart(this);
+	}
+}
+
+void AHeroPlayerController::UpdateMenuContext()
+{
+	if (!IsLocalController() || !MenuContext)
+	{
+		return;
+	}
+	const AHeroRTSGameState* GS = GetWorld()->GetGameState<AHeroRTSGameState>();
+	const bool bWant = IsPaused() || (GS && GS->IsMatchWon());
+	if (bWant == bMenuContextActive)
+	{
+		return;
+	}
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	{
+		bMenuContextActive = bWant;
+		bWant ? Subsystem->AddMappingContext(MenuContext, 100) : Subsystem->RemoveMappingContext(MenuContext);
+	}
+}
+
 void AHeroPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	UpdateMenuContext();
 
 	if (AppliedViewMode != EHeroViewMode::Command || !CommandCamera)
 	{

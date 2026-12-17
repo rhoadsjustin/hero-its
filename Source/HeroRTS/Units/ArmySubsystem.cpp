@@ -104,6 +104,7 @@ AHeroUnit* UArmySubsystem::SpawnUnitFor(AHeroRTSPlayerState* Player, TSubclassOf
 	Unit->SetOwningPlayer(Player);
 	Unit->FinishSpawning(Transform);
 	RegisterUnit(Unit);
+	Player->RecordUnitTrained();
 	return Unit;
 }
 

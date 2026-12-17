@@ -5,6 +5,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Buildings/HeroTownHall.h"
+#include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Progression/HeroProgressionComponent.h"
@@ -94,6 +95,62 @@ FString AResourceHUD::GetCommandHelpText() const
 	return Text;
 }
 
+FString AResourceHUD::FormatMatchClock(float Seconds)
+{
+	const int32 Total = FMath::Max(0, FMath::FloorToInt(Seconds));
+	const int32 Hours = Total / 3600;
+	const int32 Minutes = (Total / 60) % 60;
+	const int32 Secs = Total % 60;
+	return Hours > 0 ? FString::Printf(TEXT("%d:%02d:%02d"), Hours, Minutes, Secs)
+		: FString::Printf(TEXT("%d:%02d"), Minutes, Secs);
+}
+
+FString AResourceHUD::GetResultTitle(int32 WinningTeam, uint8 MyTeam)
+{
+	if (WinningTeam == INDEX_NONE)
+	{
+		return FString();
+	}
+	return WinningTeam == MyTeam ? TEXT("Victory") : TEXT("Defeat");
+}
+
+TArray<FString> AResourceHUD::GetStatsLines(const FHeroRTSMatchStats& Stats, float MatchSeconds)
+{
+	return {
+		FString::Printf(TEXT("Match time %s"), *FormatMatchClock(MatchSeconds)),
+		FString::Printf(TEXT("Kills %d   Buildings razed %d   Hero deaths %d"), Stats.Kills, Stats.BuildingsRazed, Stats.HeroDeaths),
+		FString::Printf(TEXT("Soldiers trained %d   Soldiers lost %d"), Stats.UnitsTrained, Stats.UnitsLost),
+		FString::Printf(TEXT("Gathered %d wood, %d stone"), Stats.Gathered.Wood, Stats.Gathered.Stone),
+	};
+}
+
+void AResourceHUD::DrawCentrePanel(const FString& Title, const FLinearColor& TitleColor, const TArray<FString>& Lines, const FString& Prompt)
+{
+	const float Scale = Canvas->ClipY / 1080.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+
+	auto DrawCentred = [this, Scale](const FString& Line, UFont* Font, float Y, float TextScale, const FLinearColor& Color)
+	{
+		float W = 0.f;
+		float H = 0.f;
+		Canvas->TextSize(Font, Line, W, H, Scale * TextScale, Scale * TextScale);
+		FCanvasTextItem Item(FVector2D((Canvas->ClipX - W) * 0.5f, Y), FText::FromString(Line), Font, Color);
+		Item.Scale = FVector2D(Scale * TextScale, Scale * TextScale);
+		Item.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(Item);
+	};
+
+	float Y = Canvas->ClipY * 0.3f;
+	DrawCentred(Title, GEngine->GetLargeFont(), Y, 3.f, TitleColor);
+	Y += 110.f * Scale;
+	for (const FString& Line : Lines)
+	{
+		DrawCentred(Line, GEngine->GetMediumFont(), Y, 1.2f, FLinearColor(0.92f, 0.92f, 0.92f));
+		Y += 34.f * Scale;
+	}
+	DrawCentred(Prompt, GEngine->GetMediumFont(), Y + 30.f * Scale, 1.2f, FLinearColor(1.f, 0.95f, 0.7f));
+}
+
 FString AResourceHUD::GetSelectionText(int32 Units, int32 Workers)
 {
 	if (Units <= 0 && Workers <= 0)
@@ -174,5 +231,38 @@ void AResourceHUD::DrawHUD()
 		HelpItem.Scale = FVector2D(Scale, Scale);
 		HelpItem.EnableShadow(FLinearColor::Black);
 		Canvas->DrawItem(HelpItem);
+	}
+
+	// Match clock (top right), then the end-of-match or pause panel over everything.
+	const AHeroRTSGameState* GS = GetWorld() ? GetWorld()->GetGameState<AHeroRTSGameState>() : nullptr;
+	if (!GS)
+	{
+		return;
+	}
+	const float Elapsed = GS->GetMatchElapsedSeconds();
+	{
+		const FString Clock = FormatMatchClock(Elapsed);
+		float W = 0.f;
+		float H = 0.f;
+		Canvas->TextSize(GEngine->GetMediumFont(), Clock, W, H, Scale, Scale);
+		FCanvasTextItem ClockItem(FVector2D(Canvas->ClipX - W - 24.f * Scale, 20.f * Scale), FText::FromString(Clock),
+			GEngine->GetMediumFont(), FLinearColor::White);
+		ClockItem.Scale = FVector2D(Scale, Scale);
+		ClockItem.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(ClockItem);
+	}
+
+	const AHeroRTSPlayerState* PS = BoundPlayerState.Get();
+	const FString Result = GetResultTitle(GS->GetWinningTeam(), PS->GetTeamId());
+	if (!Result.IsEmpty())
+	{
+		const bool bWon = GS->GetWinningTeam() == PS->GetTeamId();
+		DrawCentrePanel(Result, bWon ? FLinearColor(1.f, 0.85f, 0.3f) : FLinearColor(0.9f, 0.3f, 0.25f),
+			GetStatsLines(PS->GetMatchStats(), Elapsed), TEXT("Enter / A: play again"));
+	}
+	else if (PlayerOwner && PlayerOwner->IsPaused())
+	{
+		DrawCentrePanel(TEXT("Paused"), FLinearColor::White, GetStatsLines(PS->GetMatchStats(), Elapsed),
+			TEXT("Esc / Start: resume      Enter / A: restart"));
 	}
 }
