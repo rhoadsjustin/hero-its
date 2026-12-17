@@ -25,10 +25,27 @@ UWarlordCombatSettings::UWarlordCombatSettings()
 	Age2Weapon.BuildingDamageMultiplier = 0.3f;
 	Age2Weapon.WeaponMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Art/Weapons/SM_SteelAxe.SM_SteelAxe")));
 	Age2Weapon.ShieldMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Art/Weapons/SM_KiteShield.SM_KiteShield")));
-	// Age 3's two-handed warhammer is modeled (/Game/Art/Weapons/SM_Warhammer) but has no stats yet.
+
+	// GUESS: slower than the axe but each blow lands harder; the third blow is a big overhead.
+	// 1.5x against buildings versus 0.3x for the sword and axe makes the hammer the siege weapon.
+	Age3Weapon.DisplayName = NSLOCTEXT("Warlord", "Age3Weapon", "Two-Handed Warhammer");
+	Age3Weapon.ComboDamage = {95.f, 95.f, 160.f};
+	Age3Weapon.SwingInterval = 0.9f;
+	Age3Weapon.ComboWindow = 1.6f;
+	Age3Weapon.Range = 250.f;
+	Age3Weapon.ArcDegrees = 120.f;
+	Age3Weapon.MaxTargets = 3;
+	Age3Weapon.BuildingDamageMultiplier = 1.5f;
+	Age3Weapon.WeaponMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Art/Weapons/SM_Warhammer.SM_Warhammer")));
+	// No shield: the hammer takes both hands.
 }
 
 const FWarlordWeaponStats& UWarlordCombatSettings::GetWeaponForAge(EFactionAge Age) const
 {
-	return Age == EFactionAge::Age1 ? Age1Weapon : Age2Weapon;
+	switch (Age)
+	{
+	case EFactionAge::Age1: return Age1Weapon;
+	case EFactionAge::Age2: return Age2Weapon;
+	default: return Age3Weapon;
+	}
 }

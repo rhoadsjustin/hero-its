@@ -92,6 +92,9 @@ public:
 
 	const FWarlordWeaponStats& GetCurrentWeaponStats() const;
 
+	/** False with the two-handed Age 3 warhammer, which leaves no hand for a shield. */
+	bool HasShieldEquipped() const;
+
 	/**
 	 * Local. Adds or removes the combat key bindings (attack, block, Shield Bash, War Cry). The
 	 * controller turns them off in command view so left click, X and Y only mean command actions

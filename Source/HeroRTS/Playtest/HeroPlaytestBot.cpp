@@ -48,7 +48,7 @@ namespace
 {
 	const TCHAR* AgeName(EFactionAge Age)
 	{
-		return Age == EFactionAge::Age1 ? TEXT("Age1") : Age == EFactionAge::Age2 ? TEXT("Age2") : TEXT("Age3+");
+		return Age == EFactionAge::Age1 ? TEXT("Age1") : Age == EFactionAge::Age2 ? TEXT("Age2") : TEXT("Age3");
 	}
 
 	FString Res(const FResourceAmount& R)
@@ -199,7 +199,7 @@ void AHeroPlaytestBot::Event(const TCHAR* Name, const FString& Details)
 {
 	UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|EVENT|%.1f|%s|%s"), Now(), Name, *Details);
 	static const TSet<FString> ShotEvents = { TEXT("Built"), TEXT("UnitReady"), TEXT("RaidStart"), TEXT("RespawnTest"),
-		TEXT("Age2"), TEXT("WarCry"), TEXT("EnemyTownHallRazed"), TEXT("MatchWon"), TEXT("ArmyOrder") };
+		TEXT("Age2"), TEXT("Age3"), TEXT("WarCry"), TEXT("EnemyTownHallRazed"), TEXT("MatchWon"), TEXT("ArmyOrder") };
 	if (ShotEvents.Contains(Name))
 	{
 		TakeShot(Name);
@@ -727,7 +727,25 @@ void AHeroPlaytestBot::ThinkEconomy()
 		}
 		AgeKeyPressedAt = -1.f;
 	}
-	if (WantsAge() && PC->IsInCommandView() && QueuedKeys.Num() == 0 && AgeKeyPressedAt < 0.f)
+	// Age 3 the same way, later.
+	if (bAgeBought && !bAge3Bought && AgeKeyPressedAt >= 0.f && Now() - AgeKeyPressedAt > 0.3f)
+	{
+		if (PS->GetFactionAge() == EFactionAge::Age3)
+		{
+			bAge3Bought = true;
+			Milestones.Add(TEXT("Age3"), Now());
+			const AHeroCharacter* Hero = GetHero();
+			Event(TEXT("Age3"), FString::Printf(TEXT("bought with the U key: %s -> %s weapon_age=%s shield=%s level=%d"),
+				*Res(AgeCostBefore), *Res(PS->GetResources()), Hero ? AgeName(Hero->GetWeaponAge()) : TEXT("?"),
+				Hero && Hero->HasShieldEquipped() ? TEXT("yes") : TEXT("no"), PS->GetHeroLevel()));
+		}
+		else if (++AgeKeyFailures == 3)
+		{
+			Event(TEXT("BUG"), TEXT("pressed U three times for Age 3 with enough resources and the age did not change"));
+		}
+		AgeKeyPressedAt = -1.f;
+	}
+	if ((WantsAge() || WantsAge3()) && PC->IsInCommandView() && QueuedKeys.Num() == 0 && AgeKeyPressedAt < 0.f)
 	{
 		AgeCostBefore = PS->GetResources();
 		AgeKeyPressedAt = Now();
@@ -743,6 +761,21 @@ bool AHeroPlaytestBot::WantsAge() const
 	}
 	const UHeroProgressionComponent* Progression = UHeroProgressionComponent::Find(PS);
 	return Progression && Progression->CanAdvanceAge();
+}
+
+bool AHeroPlaytestBot::WantsAge3() const
+{
+	if (!bAgeBought || bAge3Bought || AgeKeyFailures >= 3 || PS->GetFactionAge() != EFactionAge::Age2)
+	{
+		return false;
+	}
+	const UHeroProgressionComponent* Progression = UHeroProgressionComponent::Find(PS);
+	if (!Progression || !Progression->CanAdvanceAge())
+	{
+		return false;
+	}
+	const FResourceAmount Cost = Progression->GetNextAgeCost();
+	return PS->CanAfford(FResourceAmount(Cost.Wood + 150, Cost.Stone));
 }
 
 bool AHeroPlaytestBot::WantsWorker() const
