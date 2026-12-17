@@ -129,6 +129,38 @@ public:
 
 	// --- Milestone 1 enemy stand-ins ---
 
+	// --- Multiplayer ---
+
+	/**
+	 * Decided 2026-12-17: people play against each other. Each human gets their own team (the
+	 * AI faction keeps its own), so a two-player match is a free-for-all with the AI.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Multiplayer")
+	bool bEachPlayerOwnTeam = true;
+
+	/**
+	 * Where the second, third... player's base goes, relative to the first player start, when the
+	 * map has no PlayerStart tagged for that player ("Player2", "Player3"...). Spots without ground
+	 * are skipped. GUESS: to the sides, away from the AI base and the first player's woods.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Multiplayer")
+	TArray<FVector> ExtraPlayerBaseOffsets;
+
+	/** Closest an extra player's base may be to another player's start, in cm. */
+	UPROPERTY(Config, EditAnywhere, Category = "Multiplayer", meta = (ClampMin = "0"))
+	float MinBaseSeparation = 2000.f;
+
+	/** Ground needed this far (cm) around an extra player's base spot, so their buildings fit. */
+	UPROPERTY(Config, EditAnywhere, Category = "Multiplayer", meta = (ClampMin = "0"))
+	float BaseClearRadius = 1500.f;
+
+	/** Lay out StartingResourceNodes around each extra player's base too (when the map had none). */
+	UPROPERTY(Config, EditAnywhere, Category = "Multiplayer")
+	bool bSpawnResourceNodesForExtraPlayers = true;
+
+	/** The lowest team id not in Taken. */
+	static uint8 PickFreeTeam(const TSet<uint8>& Taken);
+
 	/** Spawn an enemy town hall, enemy hero and dummies at match start if the map has none. */
 	UPROPERTY(Config, EditAnywhere, Category = "Stand-ins")
 	bool bSpawnStandInsWhenMissing = true;
