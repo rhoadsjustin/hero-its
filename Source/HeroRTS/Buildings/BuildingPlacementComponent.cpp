@@ -345,6 +345,8 @@ void UBuildingPlacementComponent::ServerPlaceBuilding_Implementation(int32 Index
 	}
 	if (Result != EBuildingPlaceResult::Ok)
 	{
+		UE_LOG(LogHeroRTS, Log, TEXT("%s: placement refused (%s), net mode %d, command view %d"), *GetNameSafe(GetOwner()),
+			*UEnum::GetValueAsString(Result), static_cast<int32>(GetNetMode()), IsInCommandView() ? 1 : 0);
 		ClientPlacementRefused(Result);
 	}
 }

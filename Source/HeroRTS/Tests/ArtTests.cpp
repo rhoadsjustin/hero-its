@@ -61,7 +61,7 @@ bool FHeroArtWeaponsAndBuildingsTest::RunTest(const FString& Parameters)
 		TestNotNull(TEXT("weapon mesh"), Weapon.WeaponMesh.LoadSynchronous());
 		TestNotNull(TEXT("shield mesh"), Weapon.ShieldMesh.LoadSynchronous());
 	}
-	TestNotNull(TEXT("warhammer mesh"), LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Weapons/SM_Warhammer.SM_Warhammer")));
+	TestNotNull(TEXT("warhammer mesh"), Combat.GetWeaponForAge(EFactionAge::Age3).WeaponMesh.LoadSynchronous());
 
 	// Building art comes from config and must fit its footprint (a little overhang is fine).
 	for (UClass* Class : {AHeroTownHall::StaticClass(), AHeroBarracks::StaticClass(), AHeroTower::StaticClass()})

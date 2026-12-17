@@ -6,6 +6,8 @@ UHeroRTSProgressionSettings::UHeroRTSProgressionSettings()
 	TotalXPForLevel = { 100, 250, 450, 700 };
 	// GUESS: about the cost of a handful of buildings, so Age 2 lands mid-match.
 	Age2Cost = FResourceAmount(400, 250);
+	// GUESS: roughly double Age 2, so Age 3 is a late-match goal.
+	Age3Cost = FResourceAmount(800, 600);
 
 	// GUESS: the town hall (400 wood, 300 stone) plus two workers.
 	StartingResources = FResourceAmount(500, 300);
@@ -42,4 +44,14 @@ int32 UHeroRTSProgressionSettings::LevelForXP(int32 XP, const TArray<int32>& Thr
 		++Level;
 	}
 	return Level;
+}
+
+FResourceAmount UHeroRTSProgressionSettings::GetCostToAdvanceFrom(EFactionAge Age) const
+{
+	switch (Age)
+	{
+	case EFactionAge::Age1: return Age2Cost;
+	case EFactionAge::Age2: return Age3Cost;
+	default: return FResourceAmount();
+	}
 }

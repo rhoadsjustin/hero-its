@@ -64,6 +64,9 @@ public:
 	void RequestTrainWorker();
 	void RequestAdvanceAge();
 
+	/** Local. Asks the server to place BuildableClasses[Index] at a ground point: what a confirmed ghost sends. */
+	void RequestPlaceAt(int32 Index, const FVector& GroundLocation, float Yaw) { ServerPlaceBuilding(Index, GroundLocation, Yaw); }
+
 	/** Server. Places BuildableClasses[Index]; the same path ServerPlaceBuilding uses. */
 	AHeroBuilding* PlaceOnServer(int32 Index, const FVector& GroundLocation, float Yaw, EBuildingPlaceResult& OutResult);
 

@@ -47,3 +47,24 @@ The script exits 0 only on a win. The full log is `/tmp/herorts-playtest.log`.
 lavapipe) on a virtual X display. It saves a screenshot every 15 game seconds and at each milestone to
 `Saved/Screenshots/LinuxEditor/HeroPlaytest/`. It manages about one frame a second, so a match takes about
 45 minutes. Install the driver and display once per container: `apt-get install -y mesa-vulkan-drivers xvfb xauth`.
+
+## Two-player network check
+
+`scripts/cloud/nettest.sh` starts a listen server (the host player) and a client that joins it on
+127.0.0.1, both headless with `-HeroNetCheck` (`Source/HeroRTS/Playtest/HeroNetCheck.*`). It takes about
+two minutes, most of it loading. The client does a second player's basics through the server, one
+step at a time, and logs `NETCHECK|STEP|<name>|PASS` or `FAIL`:
+
+1. Connect: a hero, a player state, and both players visible.
+2. Resources: the starting stockpile replicated.
+3. CommandView: Tab goes to the server and the view mode comes back (and stays).
+4. PlaceTownHall: the placement request reaches the server and the town hall replicates back.
+5. TrainWorker: V queues a worker at that town hall and the worker shows up.
+6. MoveHero: holding W moves the hero (server-authoritative movement).
+7. PauseRefused: P does not pause a two-player match.
+
+The host logs `NETCHECK|HOST` lines (players, teams, the client's town hall). The script exits 0 only
+if the client's `NETCHECK|RESULT` is `PASS`. Logs: `/tmp/herorts-net-host.log`, `/tmp/herorts-net-client.log`.
+
+Known: every player joins team 0, so a second human is the host's ally against the AI. Teams for
+human-vs-human matches are not decided yet.

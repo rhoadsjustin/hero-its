@@ -279,6 +279,11 @@ const FWarlordWeaponStats& AHeroCharacter::GetCurrentWeaponStats() const
 	return UWarlordCombatSettings::Get().GetWeaponForAge(WeaponAge);
 }
 
+bool AHeroCharacter::HasShieldEquipped() const
+{
+	return ShieldMesh && ShieldMesh->GetStaticMesh() != nullptr;
+}
+
 void AHeroCharacter::ApplyWeaponForAge(EFactionAge Age)
 {
 	const bool bChanged = WeaponAge != Age;
@@ -313,6 +318,14 @@ void AHeroCharacter::ApplyWeaponArt()
 		ShieldMesh->SetStaticMesh(ShieldArt ? ShieldArt : CylinderMesh.Get());
 		ShieldMesh->SetRelativeTransform(ShieldArt ? FTransform(FVector(35.f, -40.f, 10.f))
 			: FTransform(FRotator(90.f, 0.f, 0.f), FVector(35.f, -40.f, 10.f), FVector(0.6f, 0.6f, 0.06f)));
+	}
+	else if (WeaponAge >= EFactionAge::Age3)
+	{
+		// Two-handed warhammer: a long haft with a heavy block on top. No shield.
+		WeaponMesh->SetStaticMesh(WeaponArt ? WeaponArt : CubeMesh.Get());
+		WeaponMesh->SetRelativeTransform(WeaponArt ? FTransform(FVector(30.f, 45.f, 10.f))
+			: FTransform(FRotator::ZeroRotator, FVector(35.f, 40.f, 70.f), FVector(0.3f, 0.3f, 0.3f)));
+		ShieldMesh->SetStaticMesh(nullptr);
 	}
 	else
 	{

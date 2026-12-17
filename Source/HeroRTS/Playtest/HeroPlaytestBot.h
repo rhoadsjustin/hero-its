@@ -115,6 +115,8 @@ protected:
 	bool bBarracksPlaced = false;
 	bool bTowerPlaced = false;
 	bool bAgeBought = false;
+	/** Age 3 (warhammer) bought with U after Age 2. */
+	bool bAge3Bought = false;
 	bool bAssault = false;
 	bool bTownHallRazed = false;
 	bool bRaidSpawned = false;
@@ -130,6 +132,9 @@ protected:
 
 	/** Presses P once early in the match and checks the game pauses and resumes. */
 	void TickPauseCheck();
+
+	/** Age 3 once Age 2 is in, affordable with some left over for soldiers. */
+	bool WantsAge3() const;
 	bool bTabChecked = false;
 	int32 LastLevel = 1;
 	int32 SwingsPressed = 0;
