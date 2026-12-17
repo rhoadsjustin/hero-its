@@ -19,7 +19,9 @@ enum class EWorkerState : uint8
 	MovingToNode,
 	Gathering,
 	/** Carrying a load back to the nearest town hall (drop-off) of its team. */
-	Returning
+	Returning,
+	/** Walking to a point the player picked in command view; idles there. */
+	MovingToPoint
 };
 
 /**
@@ -56,6 +58,18 @@ public:
 	/** Server only. Drops the current job (keeps anything carried) and stops auto-gathering. */
 	void OrderStop();
 
+	/**
+	 * Server only. Drops the current job and walks to Location, then waits there. The worker
+	 * keeps anything it carries and stops auto-gathering until it is ordered to gather again.
+	 */
+	void OrderMoveTo(const FVector& Location);
+
+	/** Where an OrderMoveTo is headed (meaningful in MovingToPoint). */
+	FVector GetPointGoal() const { return PointGoal; }
+
+	/** Local: shows or hides the command view selection ring. */
+	void SetSelectedVisual(bool bSelected);
+
 	UFUNCTION(BlueprintPure, Category = "Economy")
 	EWorkerState GetWorkerState() const { return WorkerState; }
 
@@ -76,6 +90,10 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Economy")
 	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+
+	/** Ring under the worker while it is selected in command view. Local only. */
+	UPROPERTY(VisibleAnywhere, Category = "Economy")
+	TObjectPtr<UStaticMeshComponent> SelectionRing;
 
 	/** Skinned model and animations (Content/Art/Characters/Worker). Cosmetic only. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Art")
@@ -104,6 +122,10 @@ protected:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Economy")
 	float InteractRange = 150.f;
 
+	/** How close (cm, flat distance) a worker must get to the point of a move order. */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Economy")
+	float PointArriveRange = 80.f;
+
 	/** How far an idle or redirected worker looks for a new node. */
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Economy")
 	float SearchRadius = 6000.f;
@@ -117,6 +139,9 @@ protected:
 private:
 	bool IsInRange(const AActor* Target) const;
 	void MoveTowards(const AActor* Target);
+	void MoveTowardsPoint(const FVector& Goal);
+	/** Walks straight at Goal, sidestepping when it stops making progress. No navmesh needed. */
+	void SteerTowards(const FVector& Goal);
 	void StopMoving();
 	void SetWorkerState(EWorkerState NewState);
 	bool PickNode();
@@ -137,6 +162,10 @@ private:
 	bool bSteerDirectly = false;
 
 	TWeakObjectPtr<const AActor> MoveGoal;
+
+	/** Target of OrderMoveTo, and whether the path request for it was made yet. */
+	FVector PointGoal = FVector::ZeroVector;
+	bool bPointMoveIssued = false;
 
 	/** Steering without a path: time spent not moving, and the sidestep in progress. */
 	float StuckTime = 0.f;

@@ -1,10 +1,14 @@
 #include "Units/ArmyCommandComponent.h"
 
+#include "Economy/HeroWorker.h"
+#include "Economy/ResourceNode.h"
 #include "Engine/HitResult.h"
+#include "EngineUtils.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "HeroRTS.h"
 #include "Player/HeroPlayerController.h"
+#include "Units/ArmySubsystem.h"
 #include "Units/HeroUnit.h"
 #include "Units/UnitTeams.h"
 
@@ -25,9 +29,22 @@ AHeroRTSPlayerState* UArmyCommandComponent::GetOwnerPlayerState() const
 // Selection (local)
 // ---------------------------------------------------------------------------------------------
 
+bool UArmyCommandComponent::IsMine(const AHeroUnit* Unit) const
+{
+	const AHeroRTSPlayerState* Me = GetOwnerPlayerState();
+	return Me && IsValid(Unit) && !Unit->IsDead() && Unit->GetOwningPlayer() == Me;
+}
+
+bool UArmyCommandComponent::IsMine(const AHeroWorker* Worker) const
+{
+	const AHeroRTSPlayerState* Me = GetOwnerPlayerState();
+	return Me && IsValid(Worker) && Worker->GetOwningPlayer() == Me;
+}
+
 void UArmyCommandComponent::PruneSelection()
 {
 	Selected.RemoveAll([](const TWeakObjectPtr<AHeroUnit>& Unit) { return !Unit.IsValid() || Unit->IsDead(); });
+	SelectedWorkers.RemoveAll([](const TWeakObjectPtr<AHeroWorker>& Worker) { return !Worker.IsValid(); });
 }
 
 TArray<AHeroUnit*> UArmyCommandComponent::GetSelectedUnits() const
@@ -43,6 +60,19 @@ TArray<AHeroUnit*> UArmyCommandComponent::GetSelectedUnits() const
 	return Result;
 }
 
+TArray<AHeroWorker*> UArmyCommandComponent::GetSelectedWorkers() const
+{
+	TArray<AHeroWorker*> Result;
+	for (const TWeakObjectPtr<AHeroWorker>& Worker : SelectedWorkers)
+	{
+		if (Worker.IsValid())
+		{
+			Result.Add(Worker.Get());
+		}
+	}
+	return Result;
+}
+
 void UArmyCommandComponent::ClearSelection()
 {
 	for (const TWeakObjectPtr<AHeroUnit>& Unit : Selected)
@@ -52,7 +82,15 @@ void UArmyCommandComponent::ClearSelection()
 			Unit->SetSelectedVisual(false);
 		}
 	}
+	for (const TWeakObjectPtr<AHeroWorker>& Worker : SelectedWorkers)
+	{
+		if (Worker.IsValid())
+		{
+			Worker->SetSelectedVisual(false);
+		}
+	}
 	Selected.Reset();
+	SelectedWorkers.Reset();
 }
 
 void UArmyCommandComponent::SelectUnits(const TArray<AHeroUnit*>& InUnits, bool bAdditive)
@@ -61,10 +99,9 @@ void UArmyCommandComponent::SelectUnits(const TArray<AHeroUnit*>& InUnits, bool 
 	{
 		ClearSelection();
 	}
-	const AHeroRTSPlayerState* Me = GetOwnerPlayerState();
 	for (AHeroUnit* Unit : InUnits)
 	{
-		if (IsValid(Unit) && !Unit->IsDead() && Unit->GetOwningPlayer() == Me && Me)
+		if (IsMine(Unit))
 		{
 			Selected.AddUnique(Unit);
 			Unit->SetSelectedVisual(true);
@@ -72,41 +109,165 @@ void UArmyCommandComponent::SelectUnits(const TArray<AHeroUnit*>& InUnits, bool 
 	}
 }
 
+void UArmyCommandComponent::SelectWorkers(const TArray<AHeroWorker*>& InWorkers, bool bAdditive)
+{
+	if (!bAdditive)
+	{
+		ClearSelection();
+	}
+	for (AHeroWorker* Worker : InWorkers)
+	{
+		if (IsMine(Worker))
+		{
+			SelectedWorkers.AddUnique(Worker);
+			Worker->SetSelectedVisual(true);
+		}
+	}
+}
+
+void UArmyCommandComponent::ApplyBoxPriority(const TArray<AHeroUnit*>& Units, TArray<AHeroWorker*>& InOutWorkers)
+{
+	if (!Units.IsEmpty())
+	{
+		InOutWorkers.Reset();
+	}
+}
+
+int32 UArmyCommandComponent::SelectInScreenRect(const FVector2D& CornerA, const FVector2D& CornerB, bool bAdditive)
+{
+	PruneSelection();
+	const APlayerController* PC = Cast<APlayerController>(GetOwner());
+	UWorld* World = GetWorld();
+	if (!PC || !World)
+	{
+		return 0;
+	}
+
+	const FBox2D Rect(
+		FVector2D(FMath::Min(CornerA.X, CornerB.X), FMath::Min(CornerA.Y, CornerB.Y)),
+		FVector2D(FMath::Max(CornerA.X, CornerB.X), FMath::Max(CornerA.Y, CornerB.Y)));
+	auto IsInside = [PC, &Rect](const AActor* Actor)
+	{
+		FVector2D Screen;
+		return PC->ProjectWorldLocationToScreen(Actor->GetActorLocation(), Screen, /*bPlayerViewportRelative*/ true)
+			&& Rect.IsInside(Screen);
+	};
+
+	TArray<AHeroUnit*> Units;
+	for (TActorIterator<AHeroUnit> It(World); It; ++It)
+	{
+		if (IsMine(*It) && IsInside(*It))
+		{
+			Units.Add(*It);
+		}
+	}
+	TArray<AHeroWorker*> Workers;
+	for (TActorIterator<AHeroWorker> It(World); It; ++It)
+	{
+		if (IsMine(*It) && IsInside(*It))
+		{
+			Workers.Add(*It);
+		}
+	}
+	ApplyBoxPriority(Units, Workers);
+
+	if (!bAdditive)
+	{
+		ClearSelection();
+	}
+	SelectUnits(Units, true);
+	SelectWorkers(Workers, true);
+	return Units.Num() + Workers.Num();
+}
+
+int32 UArmyCommandComponent::SelectWholeArmy()
+{
+	const UArmySubsystem* Army = GetWorld() ? GetWorld()->GetSubsystem<UArmySubsystem>() : nullptr;
+	const AHeroRTSPlayerState* Me = GetOwnerPlayerState();
+	TArray<AHeroUnit*> Units;
+	if (Army && Me)
+	{
+		Units = Army->GetUnitsOf(Me);
+	}
+	else if (UWorld* World = GetWorld())
+	{
+		// The army subsystem only exists on the server; a client finds its units by owner.
+		for (TActorIterator<AHeroUnit> It(World); It; ++It)
+		{
+			Units.Add(*It);
+		}
+	}
+	SelectUnits(Units, false);
+	return GetSelectedUnits().Num();
+}
+
+int32 UArmyCommandComponent::SelectIdleWorkers()
+{
+	TArray<AHeroWorker*> Idle;
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<AHeroWorker> It(World); It; ++It)
+		{
+			if (It->GetWorkerState() == EWorkerState::Idle && IsMine(*It))
+			{
+				Idle.Add(*It);
+			}
+		}
+	}
+	if (Idle.IsEmpty())
+	{
+		return 0;
+	}
+	SelectWorkers(Idle, false);
+	return Idle.Num();
+}
+
 bool UArmyCommandComponent::HandleSelectClick(const FHitResult& Hit, bool bAdditive)
 {
 	PruneSelection();
 
 	AHeroUnit* Unit = Cast<AHeroUnit>(Hit.GetActor());
-	const bool bMine = Unit && !Unit->IsDead() && Unit->GetOwningPlayer() == GetOwnerPlayerState();
-	if (!bMine)
+	AHeroWorker* Worker = Cast<AHeroWorker>(Hit.GetActor());
+	if (IsMine(Unit))
 	{
-		if (!bAdditive)
+		if (bAdditive && Selected.Contains(Unit))
 		{
-			ClearSelection();
+			Selected.Remove(Unit);
+			Unit->SetSelectedVisual(false);
+			return true;
 		}
-		return false;
+		SelectUnits({ Unit }, bAdditive);
+		return true;
 	}
-
-	if (bAdditive && Selected.Contains(Unit))
+	if (IsMine(Worker))
 	{
-		Selected.Remove(Unit);
-		Unit->SetSelectedVisual(false);
+		if (bAdditive && SelectedWorkers.Contains(Worker))
+		{
+			SelectedWorkers.Remove(Worker);
+			Worker->SetSelectedVisual(false);
+			return true;
+		}
+		SelectWorkers({ Worker }, bAdditive);
 		return true;
 	}
 
-	SelectUnits({ Unit }, bAdditive);
-	return true;
+	if (!bAdditive)
+	{
+		ClearSelection();
+	}
+	return false;
 }
 
 bool UArmyCommandComponent::HandleOrderClick(const FHitResult& Hit)
 {
 	PruneSelection();
 	TArray<AHeroUnit*> Units = GetSelectedUnits();
-	if (Units.IsEmpty())
+	TArray<AHeroWorker*> Workers = GetSelectedWorkers();
+	if (Units.IsEmpty() && Workers.IsEmpty())
 	{
 		return false;
 	}
-	ServerIssueOrder(Units, Hit.ImpactPoint, Hit.GetActor());
+	ServerIssueOrder(Units, Workers, Hit.ImpactPoint, Hit.GetActor());
 	return true;
 }
 
@@ -115,7 +276,7 @@ bool UArmyCommandComponent::HandleOrderClick(const FHitResult& Hit)
 // ---------------------------------------------------------------------------------------------
 
 void UArmyCommandComponent::ServerIssueOrder_Implementation(const TArray<AHeroUnit*>& InUnits,
-	FVector_NetQuantize Location, AActor* Target)
+	const TArray<AHeroWorker*>& InWorkers, FVector_NetQuantize Location, AActor* Target)
 {
 	// The server owns the rules: only players in command view give orders.
 	const AHeroPlayerController* PC = Cast<AHeroPlayerController>(GetOwner());
@@ -124,9 +285,11 @@ void UArmyCommandComponent::ServerIssueOrder_Implementation(const TArray<AHeroUn
 		return;
 	}
 
-	const int32 Taken = ExecuteOrder(GetOwnerPlayerState(), InUnits, Location, Target, FormationSpacing);
-	UE_LOG(LogHeroRTS, Verbose, TEXT("%s ordered %d units at %s (target %s)"),
-		*PC->GetName(), Taken, *Location.ToCompactString(), *GetNameSafe(Target));
+	const int32 Taken = InUnits.IsEmpty() ? 0 : ExecuteOrder(GetOwnerPlayerState(), InUnits, Location, Target, FormationSpacing);
+	const int32 WorkersTaken = InWorkers.IsEmpty() ? 0
+		: ExecuteWorkerOrder(GetOwnerPlayerState(), InWorkers, Location, Target, FormationSpacing);
+	UE_LOG(LogHeroRTS, Verbose, TEXT("%s ordered %d units and %d workers at %s (target %s)"),
+		*PC->GetName(), Taken, WorkersTaken, *Location.ToCompactString(), *GetNameSafe(Target));
 }
 
 void UArmyCommandComponent::FilterCommandableUnits(TArray<AHeroUnit*>& InOutUnits, const AHeroRTSPlayerState* Player)
@@ -143,6 +306,49 @@ void UArmyCommandComponent::FilterCommandableUnits(TArray<AHeroUnit*>& InOutUnit
 		Seen.Add(Unit, &bAlready);
 		return bAlready;
 	});
+}
+
+void UArmyCommandComponent::FilterCommandableWorkers(TArray<AHeroWorker*>& InOutWorkers, const AHeroRTSPlayerState* Player)
+{
+	InOutWorkers.RemoveAll([Player](const AHeroWorker* Worker)
+	{
+		return !Player || !IsValid(Worker) || Worker->GetOwningPlayer() != Player;
+	});
+	TSet<AHeroWorker*> Seen;
+	InOutWorkers.RemoveAll([&Seen](AHeroWorker* Worker)
+	{
+		bool bAlready = false;
+		Seen.Add(Worker, &bAlready);
+		return bAlready;
+	});
+}
+
+int32 UArmyCommandComponent::ExecuteWorkerOrder(const AHeroRTSPlayerState* Player, const TArray<AHeroWorker*>& InWorkers,
+	const FVector& Location, AActor* Target, float Spacing)
+{
+	TArray<AHeroWorker*> Workers = InWorkers;
+	FilterCommandableWorkers(Workers, Player);
+	if (Workers.IsEmpty())
+	{
+		return 0;
+	}
+
+	AResourceNode* Node = Cast<AResourceNode>(Target);
+	if (IsValid(Node) && !Node->IsDepleted())
+	{
+		for (AHeroWorker* Worker : Workers)
+		{
+			Worker->OrderGather(Node);
+		}
+		return Workers.Num();
+	}
+
+	const TArray<FVector> Offsets = ComputeFormationOffsets(Workers.Num(), Spacing);
+	for (int32 i = 0; i < Workers.Num(); ++i)
+	{
+		Workers[i]->OrderMoveTo(Location + Offsets[i]);
+	}
+	return Workers.Num();
 }
 
 int32 UArmyCommandComponent::ExecuteOrder(const AHeroRTSPlayerState* Player, const TArray<AHeroUnit*>& InUnits,

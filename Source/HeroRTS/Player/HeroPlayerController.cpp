@@ -99,6 +99,8 @@ void AHeroPlayerController::BuildDefaultInput()
 	CommandRotateAction   = MakeAction(this, TEXT("IA_CommandRotate"), EInputActionValueType::Axis1D);
 	CommandSelectAction   = MakeAction(this, TEXT("IA_CommandSelect"), EInputActionValueType::Boolean);
 	CommandOrderAction    = MakeAction(this, TEXT("IA_CommandOrder"), EInputActionValueType::Boolean);
+	CommandSelectArmyAction = MakeAction(this, TEXT("IA_CommandSelectArmy"), EInputActionValueType::Boolean);
+	CommandSelectIdleWorkersAction = MakeAction(this, TEXT("IA_CommandSelectIdleWorkers"), EInputActionValueType::Boolean);
 
 	// Always active: the toggle itself.
 	// GUESS: Tab on keyboard, the View button (left "special" button) on an Xbox pad.
@@ -133,6 +135,12 @@ void AHeroPlayerController::BuildDefaultInput()
 	CommandContext->MapKey(CommandSelectAction, EKeys::Gamepad_FaceButton_Bottom);
 	CommandContext->MapKey(CommandOrderAction, EKeys::RightMouseButton);
 	CommandContext->MapKey(CommandOrderAction, EKeys::Gamepad_FaceButton_Left);
+	// GUESS: Z / LB selects the whole army, X / D-pad left the idle workers. Both work on a pad,
+	// where there is no box select.
+	CommandContext->MapKey(CommandSelectArmyAction, EKeys::Z);
+	CommandContext->MapKey(CommandSelectArmyAction, EKeys::Gamepad_LeftShoulder);
+	CommandContext->MapKey(CommandSelectIdleWorkersAction, EKeys::X);
+	CommandContext->MapKey(CommandSelectIdleWorkersAction, EKeys::Gamepad_DPad_Left);
 }
 
 void AHeroPlayerController::SetupInputComponent()
@@ -170,6 +178,9 @@ void AHeroPlayerController::SetupInputComponent()
 	Input->BindAction(CommandZoomAxisAction, ETriggerEvent::Triggered, this, &ThisClass::OnCommandZoomAxis);
 	Input->BindAction(CommandRotateAction, ETriggerEvent::Triggered, this, &ThisClass::OnCommandRotate);
 	Input->BindAction(CommandSelectAction, ETriggerEvent::Started, this, &ThisClass::OnCommandSelect);
+	Input->BindAction(CommandSelectAction, ETriggerEvent::Completed, this, &ThisClass::OnCommandSelectReleased);
+	Input->BindAction(CommandSelectArmyAction, ETriggerEvent::Started, this, &ThisClass::OnCommandSelectArmy);
+	Input->BindAction(CommandSelectIdleWorkersAction, ETriggerEvent::Started, this, &ThisClass::OnCommandSelectIdleWorkers);
 	Input->BindAction(CommandOrderAction, ETriggerEvent::Started, this, &ThisClass::OnCommandOrder);
 }
 
@@ -227,6 +238,7 @@ void AHeroPlayerController::ApplyViewMode(EHeroViewMode NewMode)
 	PendingPan = FVector2D::ZeroVector;
 	PendingZoomAxis = 0.f;
 	PendingRotate = 0.f;
+	bSelectHeld = false;
 
 	if (NewMode == EHeroViewMode::Command)
 	{
@@ -367,16 +379,73 @@ void AHeroPlayerController::OnCommandRotate(const FInputActionValue& Value)
 
 void AHeroPlayerController::OnCommandSelect(const FInputActionValue& Value)
 {
-	FHitResult Hit;
-	if (!GetCommandCursorHit(Hit))
+	// With a mouse, wait for the release: a short click selects what is under the cursor, a
+	// drag selects everything in the box. On a pad (no cursor) select at once.
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (bShowMouseCursor && GetMousePosition(MouseX, MouseY))
 	{
+		SelectPressPosition = FVector2D(MouseX, MouseY);
+		bSelectHeld = true;
 		return;
 	}
 
+	FHitResult Hit;
+	if (GetCommandCursorHit(Hit))
+	{
+		ArmyCommand->HandleSelectClick(Hit, false);
+	}
+}
+
+bool AHeroPlayerController::GetSelectionBox(FVector2D& OutCornerA, FVector2D& OutCornerB) const
+{
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (!bSelectHeld || !IsInCommandView() || !GetMousePosition(MouseX, MouseY))
+	{
+		return false;
+	}
+	OutCornerA = SelectPressPosition;
+	OutCornerB = FVector2D(MouseX, MouseY);
+	return FVector2D::Distance(OutCornerA, OutCornerB) >= BoxSelectThreshold;
+}
+
+void AHeroPlayerController::OnCommandSelectReleased(const FInputActionValue& Value)
+{
+	if (!bSelectHeld)
+	{
+		return;
+	}
 	const bool bAdditive = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+
+	FVector2D CornerA;
+	FVector2D CornerB;
+	if (GetSelectionBox(CornerA, CornerB))
+	{
+		bSelectHeld = false;
+		ArmyCommand->SelectInScreenRect(CornerA, CornerB, bAdditive);
+		return;
+	}
+	bSelectHeld = false;
+
+	FHitResult Hit;
+	if (!GetHitResultAtScreenPosition(SelectPressPosition, ECC_Visibility, false, Hit))
+	{
+		return;
+	}
 	ArmyCommand->HandleSelectClick(Hit, bAdditive);
 	DrawDebugCircle(GetWorld(), Hit.ImpactPoint + FVector(0, 0, 5), 60.f, 24, FColor::Cyan,
 		false, 0.75f, 0, 4.f, FVector::YAxisVector, FVector::XAxisVector, false);
+}
+
+void AHeroPlayerController::OnCommandSelectArmy(const FInputActionValue& Value)
+{
+	ArmyCommand->SelectWholeArmy();
+}
+
+void AHeroPlayerController::OnCommandSelectIdleWorkers(const FInputActionValue& Value)
+{
+	ArmyCommand->SelectIdleWorkers();
 }
 
 void AHeroPlayerController::OnCommandOrder(const FInputActionValue& Value)
