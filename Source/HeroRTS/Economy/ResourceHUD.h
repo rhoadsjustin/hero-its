@@ -44,6 +44,9 @@ public:
 	/** End-of-match stat lines for one player. */
 	static TArray<FString> GetStatsLines(const FHeroRTSMatchStats& Stats, float MatchSeconds);
 
+	/** "Respawning in 12 s", the no-respawn notice, or empty while the hero lives. */
+	static FString GetRespawnText(float SecondsLeft, bool bHeroAlive);
+
 	/** Command view key help, including the Age 2 price. Empty in third person. */
 	FString GetCommandHelpText() const;
 
