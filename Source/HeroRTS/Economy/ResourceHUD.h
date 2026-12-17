@@ -46,6 +46,8 @@ public:
 
 	/** "Respawning in 12 s", the no-respawn notice, or empty while the hero lives. */
 	static FString GetRespawnText(float SecondsLeft, bool bHeroAlive);
+	/** "Selected: 3 soldiers, 1 worker", or empty when nothing is selected. */
+	static FString GetSelectionText(int32 Units, int32 Workers);
 
 	/** Command view key help, including the Age 2 price. Empty in third person. */
 	FString GetCommandHelpText() const;

@@ -5,6 +5,7 @@
 #include "Buildings/HeroTower.h"
 #include "Buildings/HeroTownHall.h"
 #include "Engine/World.h"
+#include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/Pawn.h"
 #include "HeroRTS.h"
@@ -123,6 +124,14 @@ namespace HeroBuildingPlacement
 		{
 			return EBuildingPlaceResult::TownHallLimit;
 		}
+		if (bIsTownHall && !bHasTownHall)
+		{
+			const AHeroRTSGameState* GS = World->GetGameState<AHeroRTSGameState>();
+			if (GS && GS->IsTownHallLost(Team))
+			{
+				return EBuildingPlaceResult::TownHallLost;
+			}
+		}
 		if (!bIsTownHall && !bHasTownHall && Settings().bRequireTownHall)
 		{
 			return EBuildingPlaceResult::NeedsTownHall;
@@ -195,6 +204,7 @@ namespace HeroBuildingPlacement
 		case EBuildingPlaceResult::CannotAfford:  return TEXT("Not enough wood or stone");
 		case EBuildingPlaceResult::BadGround:     return TEXT("Ground too uneven");
 		case EBuildingPlaceResult::Blocked:       return TEXT("Something is in the way");
+		case EBuildingPlaceResult::TownHallLost:  return TEXT("A razed town hall can't be rebuilt");
 		default:                                  return TEXT("Not allowed");
 		}
 	}

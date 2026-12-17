@@ -10,6 +10,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Progression/HeroProgressionComponent.h"
 #include "Progression/HeroRTSProgressionSettings.h"
+#include "Player/HeroPlayerController.h"
+#include "Units/ArmyCommandComponent.h"
 #include "Units/ArmySubsystem.h"
 
 void AResourceHUD::BindToPlayerState(AHeroRTSPlayerState* PlayerState)
@@ -84,7 +86,7 @@ FString AResourceHUD::GetCommandHelpText() const
 	{
 		return FString();
 	}
-	FString Text = TEXT("1 Town hall   2 Barracks   3 Tower   T Train soldier   V Train worker");
+	FString Text = TEXT("1 Town hall   2 Barracks   3 Tower   T Train soldier   V Train worker   Z Army   X Idle workers");
 	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
 	if (PS->GetFactionAge() < Settings->MaxFactionAge)
 	{
@@ -163,6 +165,24 @@ void AResourceHUD::DrawCentrePanel(const FString& Title, const FLinearColor& Tit
 	DrawCentred(Prompt, GEngine->GetMediumFont(), Y + 30.f * Scale, 1.2f, FLinearColor(1.f, 0.95f, 0.7f));
 }
 
+FString AResourceHUD::GetSelectionText(int32 Units, int32 Workers)
+{
+	if (Units <= 0 && Workers <= 0)
+	{
+		return FString();
+	}
+	TArray<FString> Parts;
+	if (Units > 0)
+	{
+		Parts.Add(FString::Printf(TEXT("%d %s"), Units, Units == 1 ? TEXT("soldier") : TEXT("soldiers")));
+	}
+	if (Workers > 0)
+	{
+		Parts.Add(FString::Printf(TEXT("%d %s"), Workers, Workers == 1 ? TEXT("worker") : TEXT("workers")));
+	}
+	return TEXT("Selected: ") + FString::Join(Parts, TEXT(", "));
+}
+
 void AResourceHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -189,6 +209,33 @@ void AResourceHUD::DrawHUD()
 	Status.Scale = FVector2D(Scale, Scale);
 	Status.EnableShadow(FLinearColor::Black);
 	Canvas->DrawItem(Status);
+
+	// Box select rectangle and what is selected (command view only).
+	if (const AHeroPlayerController* HeroPC = Cast<AHeroPlayerController>(PlayerOwner))
+	{
+		FVector2D A;
+		FVector2D B;
+		if (HeroPC->GetSelectionBox(A, B))
+		{
+			const FVector2D Min(FMath::Min(A.X, B.X), FMath::Min(A.Y, B.Y));
+			const FVector2D Size(FMath::Abs(B.X - A.X), FMath::Abs(B.Y - A.Y));
+			DrawRect(FLinearColor(0.3f, 0.9f, 1.f, 0.15f), Min.X, Min.Y, Size.X, Size.Y);
+			FCanvasBoxItem Box(Min, Size);
+			Box.SetColor(FLinearColor(0.3f, 0.9f, 1.f, 0.9f));
+			Canvas->DrawItem(Box);
+		}
+		const FString Selection = HeroPC->IsInCommandView() && HeroPC->GetArmyCommand()
+			? GetSelectionText(HeroPC->GetArmyCommand()->GetSelectedUnits().Num(), HeroPC->GetArmyCommand()->GetSelectedWorkers().Num())
+			: FString();
+		if (!Selection.IsEmpty())
+		{
+			FCanvasTextItem SelItem(FVector2D(24.f * Scale, Canvas->ClipY - 80.f * Scale), FText::FromString(Selection),
+				GEngine->GetMediumFont(), FLinearColor(0.6f, 0.95f, 1.f));
+			SelItem.Scale = FVector2D(Scale, Scale);
+			SelItem.EnableShadow(FLinearColor::Black);
+			Canvas->DrawItem(SelItem);
+		}
+	}
 
 	const FString Help = GetCommandHelpText();
 	if (!Help.IsEmpty())

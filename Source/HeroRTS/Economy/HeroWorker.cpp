@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Economy/ResourceDropOffComponent.h"
 #include "Economy/ResourceNode.h"
+#include "Buildings/HeroBuilding.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Game/HeroRTSPlayerState.h"
@@ -40,6 +41,19 @@ AHeroWorker::AHeroWorker()
 	if (CylinderMesh.Succeeded())
 	{
 		PlaceholderBody->SetStaticMesh(CylinderMesh.Object);
+	}
+
+	SelectionRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("SelectionRing"));
+	SelectionRing->SetupAttachment(GetCapsuleComponent());
+	SelectionRing->SetRelativeLocation(FVector(0.f, 0.f, -68.f));
+	SelectionRing->SetRelativeScale3D(FVector(0.9f, 0.9f, 0.02f));
+	SelectionRing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SelectionRing->SetCanEverAffectNavigation(false);
+	SelectionRing->SetCastShadow(false);
+	SelectionRing->SetHiddenInGame(true);
+	if (CylinderMesh.Succeeded())
+	{
+		SelectionRing->SetStaticMesh(CylinderMesh.Object);
 	}
 
 	// Skinned worker model from Content/Art; the placeholder cylinder stays if it is missing.
@@ -139,12 +153,112 @@ void AHeroWorker::OrderStop()
 	SetWorkerState(EWorkerState::Idle);
 }
 
+void AHeroWorker::OrderMoveTo(const FVector& Location)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	bAutoGather = false;
+	TargetNode.Reset();
+	StopMoving();
+	PointGoal = Location;
+	bPointMoveIssued = false;
+	SetWorkerState(EWorkerState::MovingToPoint);
+}
+
+bool AHeroWorker::OrderRepair(AHeroBuilding* Building)
+{
+	if (!HasAuthority() || !IsValid(Building) || !Building->NeedsRepair() || Building->GetTeamId() != TeamId)
+	{
+		return false;
+	}
+	StopMoving();
+	TargetNode.Reset();
+	RepairTarget = Building;
+	// Back to gathering once the building is whole.
+	bAutoGather = true;
+	SetWorkerState(EWorkerState::Repairing);
+	return true;
+}
+
+FResourceAmount AHeroWorker::ComputeRepairCost(const FResourceAmount& BuildCost, float MaxHealth, float HealthAdded,
+	float CostShare, FVector2D& InOutCarry)
+{
+	if (MaxHealth <= 0.f || HealthAdded <= 0.f || CostShare <= 0.f)
+	{
+		return FResourceAmount();
+	}
+	const float Share = CostShare * HealthAdded / MaxHealth;
+	InOutCarry.X += BuildCost.Wood * Share;
+	InOutCarry.Y += BuildCost.Stone * Share;
+	const FResourceAmount Due(FMath::FloorToInt(InOutCarry.X), FMath::FloorToInt(InOutCarry.Y));
+	InOutCarry.X -= Due.Wood;
+	InOutCarry.Y -= Due.Stone;
+	return Due;
+}
+
+void AHeroWorker::SetSelectedVisual(bool bSelected)
+{
+	SelectionRing->SetHiddenInGame(!bSelected);
+}
+
 void AHeroWorker::StepGather(float DeltaSeconds)
 {
 	switch (WorkerState)
 	{
+	case EWorkerState::MovingToPoint:
+		if (FVector::Dist2D(GetActorLocation(), PointGoal) <= PointArriveRange)
+		{
+			StopMoving();
+			SetWorkerState(EWorkerState::Idle);
+		}
+		else
+		{
+			MoveTowardsPoint(PointGoal);
+		}
+		break;
+
+	case EWorkerState::Repairing:
+	{
+		AHeroBuilding* Building = RepairTarget.Get();
+		if (!Building || !Building->NeedsRepair())
+		{
+			RepairTarget.Reset();
+			StopMoving();
+			SetWorkerState(EWorkerState::Idle);
+			break;
+		}
+		if (!IsInRange(Building))
+		{
+			MoveTowards(Building);
+			break;
+		}
+		StopMoving();
+		const float Wanted = FMath::Min(RepairPerSecond * DeltaSeconds, Building->GetMaxHealth() - Building->GetHealth());
+		FVector2D Carry = RepairCostCarry;
+		const FResourceAmount Due = ComputeRepairCost(Building->GetCost(), Building->GetMaxHealth(), Wanted, RepairCostShare, Carry);
+		AHeroRTSPlayerState* Player = GetOwningPlayer();
+		if (Due.Wood > 0 || Due.Stone > 0)
+		{
+			if (!Player || !Player->TrySpend(Due))
+			{
+				// Out of resources: stop and wait to be told again.
+				UE_LOG(LogHeroRTS, Verbose, TEXT("%s stops repairing %s: can't pay"), *GetName(), *Building->GetName());
+				RepairTarget.Reset();
+				bAutoGather = false;
+				SetWorkerState(EWorkerState::Idle);
+				break;
+			}
+		}
+		RepairCostCarry = Carry;
+		Building->Repair(Wanted);
+		break;
+	}
+
 	case EWorkerState::Idle:
-		if (Carried.Wood > 0 || Carried.Stone > 0)
+		// A worker parked by the player keeps its load until it is told to work again.
+		if (bAutoGather && (Carried.Wood > 0 || Carried.Stone > 0))
 		{
 			SetWorkerState(EWorkerState::Returning);
 		}
@@ -312,45 +426,76 @@ void AHeroWorker::MoveTowards(const AActor* Target)
 
 	if (bSteerDirectly)
 	{
-		// GUESS: without a navmesh (or when a path fails) walk straight at the target. When that
-		// walks into something (a building in the way), sidestep at an angle for a moment so the
-		// worker slides around it instead of pushing against the wall forever.
-		const FVector ToTarget = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
-		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f;
-		FVector Dir = ToTarget;
-		if (DetourTime > 0.f)
+		SteerTowards(Target->GetActorLocation());
+	}
+}
+
+void AHeroWorker::MoveTowardsPoint(const FVector& Goal)
+{
+	AAIController* AI = Cast<AAIController>(GetController());
+	if (!bPointMoveIssued)
+	{
+		bPointMoveIssued = true;
+		bSteerDirectly = true;
+		if (AI)
 		{
-			DetourTime -= Dt;
-			Dir = DetourDir;
+			const EPathFollowingRequestResult::Type Result =
+				AI->MoveToLocation(Goal, PointArriveRange * 0.5f, /*bStopOnOverlap*/ true, /*bUsePathfinding*/ true,
+					/*bProjectDestinationToNavigation*/ true, /*bCanStrafe*/ false);
+			bSteerDirectly = Result == EPathFollowingRequestResult::Failed;
 		}
-		else if (GetVelocity().Size2D() < 30.f)
-		{
-			StuckTime += Dt;
-			if (StuckTime > 0.5f)
-			{
-				StuckTime = 0.f;
-				DetourTime = 1.2f;
-				// Keep sliding the same way round, so the worker clears the corner instead of
-				// rocking back and forth; give up on that side after a few tries (a dead end).
-				if (++DetourCount % 5 == 0)
-				{
-					DetourSide = -DetourSide;
-				}
-				DetourDir = ToTarget.RotateAngleAxis(75.f * DetourSide, FVector::UpVector);
-				Dir = DetourDir;
-			}
-		}
-		else
+	}
+	else if (!bSteerDirectly && AI && AI->GetMoveStatus() == EPathFollowingStatus::Idle)
+	{
+		bSteerDirectly = true;
+	}
+
+	if (bSteerDirectly)
+	{
+		SteerTowards(Goal);
+	}
+}
+
+void AHeroWorker::SteerTowards(const FVector& Goal)
+{
+	// GUESS: without a navmesh (or when a path fails) walk straight at the goal. When that
+	// walks into something (a building in the way), sidestep at an angle for a moment so the
+	// worker slides around it instead of pushing against the wall forever.
+	const FVector ToTarget = (Goal - GetActorLocation()).GetSafeNormal2D();
+	const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f;
+	FVector Dir = ToTarget;
+	if (DetourTime > 0.f)
+	{
+		DetourTime -= Dt;
+		Dir = DetourDir;
+	}
+	else if (GetVelocity().Size2D() < 30.f)
+	{
+		StuckTime += Dt;
+		if (StuckTime > 0.5f)
 		{
 			StuckTime = 0.f;
+			DetourTime = 1.2f;
+			// Keep sliding the same way round, so the worker clears the corner instead of
+			// rocking back and forth; give up on that side after a few tries (a dead end).
+			if (++DetourCount % 5 == 0)
+			{
+				DetourSide = -DetourSide;
+			}
+			DetourDir = ToTarget.RotateAngleAxis(75.f * DetourSide, FVector::UpVector);
+			Dir = DetourDir;
 		}
-		AddMovementInput(Dir, 1.f);
 	}
+	else
+	{
+		StuckTime = 0.f;
+	}
+	AddMovementInput(Dir, 1.f);
 }
 
 void AHeroWorker::StopMoving()
 {
-	if (MoveGoal.IsValid() || bSteerDirectly)
+	if (MoveGoal.IsValid() || bSteerDirectly || bPointMoveIssued)
 	{
 		if (AAIController* AI = Cast<AAIController>(GetController()))
 		{
@@ -359,6 +504,7 @@ void AHeroWorker::StopMoving()
 	}
 	MoveGoal.Reset();
 	bSteerDirectly = false;
+	bPointMoveIssued = false;
 }
 
 void AHeroWorker::SetWorkerState(EWorkerState NewState)
@@ -368,6 +514,7 @@ void AHeroWorker::SetWorkerState(EWorkerState NewState)
 		WorkerState = NewState;
 		// Each leg is a new move; forget the old goal so MoveTowards issues a fresh request.
 		MoveGoal.Reset();
+		bPointMoveIssued = false;
 		DetourCount = 0;
 		DetourTime = 0.f;
 		StuckTime = 0.f;

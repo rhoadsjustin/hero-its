@@ -58,6 +58,8 @@ public:
 	/** Restart the match (server decides: after the match ends, or any time in single-player). */
 	UFUNCTION(Server, Reliable)
 	void ServerRequestRestart();
+	/** Local: true while the left button is held for a box select that has moved far enough. */
+	bool GetSelectionBox(FVector2D& OutCornerA, FVector2D& OutCornerB) const;
 
 protected:
 	virtual void SetupInputComponent() override;
@@ -87,6 +89,9 @@ protected:
 	void UpdateMenuContext();
 
 	void OnCommandSelect(const FInputActionValue& Value);
+	void OnCommandSelectReleased(const FInputActionValue& Value);
+	void OnCommandSelectArmy(const FInputActionValue& Value);
+	void OnCommandSelectIdleWorkers(const FInputActionValue& Value);
 	void OnCommandOrder(const FInputActionValue& Value);
 
 	/** Builds the default actions and contexts once. */
@@ -118,6 +123,8 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandRotateAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandSelectAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandOrderAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandSelectArmyAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandSelectIdleWorkersAction;
 
 	/** Army selection and orders from command view. */
 	UPROPERTY(VisibleAnywhere, Category = "Army")
@@ -134,6 +141,9 @@ protected:
 	FVector2D PendingPan = FVector2D::ZeroVector;
 
 	bool bMenuContextActive = false;
+	/** Mouse position when the select button went down; valid while bSelectHeld. */
+	FVector2D SelectPressPosition = FVector2D::ZeroVector;
+	bool bSelectHeld = false;
 	float PendingZoomAxis = 0.f;
 	float PendingRotate = 0.f;
 
@@ -164,4 +174,8 @@ protected:
 	/** Degrees per second when rotating with Q/E or the right stick. */
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Command View")
 	float RotateSpeed = 90.f;
+
+	/** Pixels the mouse must move with the left button down before a click becomes a box select. */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Command View")
+	float BoxSelectThreshold = 12.f;
 };

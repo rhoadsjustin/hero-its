@@ -67,7 +67,7 @@ These were raised and left for later. Do not build an answer to them without ask
 
 - ~~Respawn cost.~~ **Decided 2026-12-17:** a respawn timer that grows with hero level (8 s at level 1, +5 s per level, capped at 60 s; numbers in Project Settings > Game > Hero RTS Progression). No resource cost.
 - ~~Multiplayer sides.~~ **Decided 2026-12-17:** people play against each other; each human gets their own team and base, and the AI faction keeps its own.
-- **Town hall rebuilding.** Can a razed town hall be rebuilt? Yes makes matches swing back; no makes them end faster.
+- ~~Town hall rebuilding.~~ **Decided 2026-12-17:** a town hall that is fully destroyed can't be rebuilt (placing one is refused with "town hall lost"). Any damaged building, the town hall included, can be repaired by workers: right-click it with workers selected. A full repair costs half the building's price, paid as the repair goes (guess; RepairCostShare and RepairPerSecond in DefaultGame.ini).
 - **Networked destruction design.** One idea on the table, not decided: a server-authoritative model where the server (PlayFab Multiplayer Servers) decides fracture events and gameplay-relevant collapse, and each client simulates cosmetic debris locally.
 - **How command view looks and controls on a gamepad.**
 - **Number of hero levels, cost of each age, army size numbers.**
