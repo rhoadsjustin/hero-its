@@ -35,6 +35,9 @@ public:
 	/** Second line: age, hero level and XP, army and workers. */
 	FString GetStatusText() const;
 
+	/** "Selected: 3 soldiers, 1 worker", or empty when nothing is selected. */
+	static FString GetSelectionText(int32 Units, int32 Workers);
+
 	/** Command view key help, including the Age 2 price. Empty in third person. */
 	FString GetCommandHelpText() const;
 
