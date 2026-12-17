@@ -258,6 +258,7 @@ void AHeroWorker::Deliver()
 	if (AHeroRTSPlayerState* Player = GetOwningPlayer())
 	{
 		Player->AddResources(Carried);
+		Player->RecordGathered(Carried);
 	}
 	else
 	{

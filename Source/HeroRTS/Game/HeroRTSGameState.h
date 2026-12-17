@@ -30,6 +30,17 @@ public:
 
 	const TArray<FHeroRTSTeamOutcome>& GetTeamOutcomes() const { return TeamOutcomes; }
 
+	/** Seconds of match time so far; stops counting when the match is won. 0 before it starts. */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	float GetMatchElapsedSeconds() const;
+
+	/** Server only. Start and end of the match clock, in server world time. */
+	void MarkMatchStarted();
+	void MarkMatchEnded();
+
+	/** Elapsed match time from the clock's start and end, where End < 0 means still running. */
+	static float ComputeElapsed(float Start, float End, float Now);
+
 	/** Server only. */
 	void SetMatchOutcome(const TArray<FHeroRTSTeamOutcome>& InTeams, int32 InWinningTeam);
 
@@ -42,6 +53,12 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_MatchOutcome, BlueprintReadOnly, Category = "Match")
 	int32 WinningTeam = INDEX_NONE;
+
+	UPROPERTY(Replicated)
+	float MatchStartServerTime = -1.f;
+
+	UPROPERTY(Replicated)
+	float MatchEndServerTime = -1.f;
 
 	UFUNCTION()
 	void OnRep_MatchOutcome() { OnMatchStateChanged.Broadcast(this); }

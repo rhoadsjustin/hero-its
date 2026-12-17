@@ -16,6 +16,17 @@ bindings are taken away in command view, so a button never does two things at on
 | War Cry (Age 2) | F | Y |
 | Switch to command view | Tab | View |
 
+## Any time
+
+| Action | Keyboard and mouse | Xbox pad |
+| --- | --- | --- |
+| Pause / resume (single-player only) | Esc or P | Start (Menu) |
+| Restart, while paused or after the match | Enter | A |
+
+Esc cancels a building ghost first; press it again to pause. When the match ends the HUD shows
+Victory or Defeat with the match time and stats (kills, buildings razed, hero deaths, soldiers
+trained and lost, wood and stone gathered).
+
 ## Command view (the army and the base)
 
 | Action | Keyboard and mouse | Xbox pad |

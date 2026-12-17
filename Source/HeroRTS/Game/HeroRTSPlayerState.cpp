@@ -18,6 +18,7 @@ void AHeroRTSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(AHeroRTSPlayerState, FactionAge);
 	DOREPLIFETIME(AHeroRTSPlayerState, HeroLevel);
 	DOREPLIFETIME(AHeroRTSPlayerState, TeamId);
+	DOREPLIFETIME(AHeroRTSPlayerState, MatchStats);
 }
 
 void AHeroRTSPlayerState::SetViewMode(EHeroViewMode NewMode)
@@ -103,5 +104,47 @@ void AHeroRTSPlayerState::SetTeamId(uint8 NewTeamId)
 	if (HasAuthority())
 	{
 		TeamId = NewTeamId;
+	}
+}
+
+void AHeroRTSPlayerState::RecordKill(bool bBuilding)
+{
+	if (HasAuthority())
+	{
+		++MatchStats.Kills;
+		MatchStats.BuildingsRazed += bBuilding ? 1 : 0;
+	}
+}
+
+void AHeroRTSPlayerState::RecordHeroDeath()
+{
+	if (HasAuthority())
+	{
+		++MatchStats.HeroDeaths;
+	}
+}
+
+void AHeroRTSPlayerState::RecordUnitTrained()
+{
+	if (HasAuthority())
+	{
+		++MatchStats.UnitsTrained;
+	}
+}
+
+void AHeroRTSPlayerState::RecordUnitLost()
+{
+	if (HasAuthority())
+	{
+		++MatchStats.UnitsLost;
+	}
+}
+
+void AHeroRTSPlayerState::RecordGathered(const FResourceAmount& Amount)
+{
+	if (HasAuthority())
+	{
+		MatchStats.Gathered.Wood += FMath::Max(0, Amount.Wood);
+		MatchStats.Gathered.Stone += FMath::Max(0, Amount.Stone);
 	}
 }

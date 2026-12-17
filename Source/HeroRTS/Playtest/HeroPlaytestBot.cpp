@@ -129,7 +129,55 @@ AHeroPlaytestBot::AHeroPlaytestBot()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.TickGroup = TG_PrePhysics;
+	// Keeps pressing keys while the game is paused, so it can resume it.
+	PrimaryActorTick.bTickEvenWhenPaused = true;
 	SetActorTickEnabled(true);
+}
+
+void AHeroPlaytestBot::TickPauseCheck()
+{
+	const bool bPaused = PC && PC->IsPaused();
+	switch (PauseCheckStage)
+	{
+	case 0:
+		if (Now() > 20.f && QueuedKeys.Num() == 0 && HeldKeys.Num() == 0)
+		{
+			PauseCheckStage = 1;
+			PausedFrames = 0;
+			PressKey(EKeys::P);
+		}
+		break;
+	case 1:
+		if (bPaused)
+		{
+			if (++PausedFrames >= 5)
+			{
+				PauseCheckStage = 2;
+				PressKey(EKeys::P);
+			}
+		}
+		else if (++PausedFrames > 30)
+		{
+			PauseCheckStage = 3;
+			Event(TEXT("BUG"), TEXT("P did not pause the game"));
+		}
+		break;
+	case 2:
+		if (!bPaused)
+		{
+			PauseCheckStage = 3;
+			Event(TEXT("PauseCheck"), TEXT("P pauses and resumes: yes"));
+		}
+		else if (++PausedFrames > 60)
+		{
+			PauseCheckStage = 3;
+			Event(TEXT("BUG"), TEXT("P did not resume the game"));
+			PC->ServerRequestPause(false);
+		}
+		break;
+	default:
+		break;
+	}
 }
 
 void AHeroPlaytestBot::BeginPlay()
@@ -257,6 +305,11 @@ void AHeroPlaytestBot::Tick(float DeltaSeconds)
 	}
 
 	PumpKeys();
+	TickPauseCheck();
+	if (PC->IsPaused())
+	{
+		return;
+	}
 	DriveHero(DeltaSeconds);
 
 	ThinkTimer -= DeltaSeconds;
@@ -1112,7 +1165,10 @@ void AHeroPlaytestBot::CheckWin()
 	if (GS && GS->IsMatchWon())
 	{
 		Milestones.Add(TEXT("Win"), Now());
-		Event(TEXT("MatchWon"), FString::Printf(TEXT("winning_team=%d my_team=%d"), GS->GetWinningTeam(), PS->GetTeamId()));
+		const FHeroRTSMatchStats Stats = PS->GetMatchStats();
+		Event(TEXT("MatchWon"), FString::Printf(TEXT("winning_team=%d my_team=%d match_time=%.0f kills=%d razed=%d hero_deaths=%d trained=%d lost=%d gathered=%d/%d"),
+			GS->GetWinningTeam(), PS->GetTeamId(), GS->GetMatchElapsedSeconds(), Stats.Kills, Stats.BuildingsRazed,
+			Stats.HeroDeaths, Stats.UnitsTrained, Stats.UnitsLost, Stats.Gathered.Wood, Stats.Gathered.Stone));
 		Finish(GS->GetWinningTeam() == PS->GetTeamId() ? TEXT("WIN") : TEXT("LOSS"));
 	}
 	else if (bTownHallRazed && EnemyHero && EnemyHero->IsDead() && !Milestones.Contains(TEXT("EnemyHeroDownNoWin")))

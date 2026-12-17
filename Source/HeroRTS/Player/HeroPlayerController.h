@@ -48,6 +48,17 @@ public:
 
 	UArmyCommandComponent* GetArmyCommand() const { return ArmyCommand; }
 
+	/** Local: whether the pause / end-of-match menu keys are active. */
+	bool IsMenuActive() const { return bMenuContextActive; }
+
+	/** Pause or resume the match (server decides; single-player only for now). */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestPause(bool bPause);
+
+	/** Restart the match (server decides: after the match ends, or any time in single-player). */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestRestart();
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void OnPossess(APawn* InPawn) override;
@@ -69,6 +80,12 @@ protected:
 	void OnCommandZoomStep(const FInputActionValue& Value);
 	void OnCommandZoomAxis(const FInputActionValue& Value);
 	void OnCommandRotate(const FInputActionValue& Value);
+	void OnMenu(const FInputActionValue& Value);
+	void OnRestart(const FInputActionValue& Value);
+
+	/** Adds the menu keys while paused or after the match, and takes them away otherwise. */
+	void UpdateMenuContext();
+
 	void OnCommandSelect(const FInputActionValue& Value);
 	void OnCommandOrder(const FInputActionValue& Value);
 
@@ -87,6 +104,9 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> GlobalContext;
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> ThirdPersonContext;
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> CommandContext;
+	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> MenuContext;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> MenuAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> RestartAction;
 
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ToggleViewAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveAction;
@@ -112,6 +132,8 @@ protected:
 	EHeroViewMode AppliedViewMode = EHeroViewMode::ThirdPerson;
 
 	FVector2D PendingPan = FVector2D::ZeroVector;
+
+	bool bMenuContextActive = false;
 	float PendingZoomAxis = 0.f;
 	float PendingRotate = 0.f;
 

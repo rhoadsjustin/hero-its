@@ -68,6 +68,18 @@ public:
 	/** Server only. */
 	void SetTeamId(uint8 NewTeamId);
 
+	// --- Match stats (end-of-match screen) ---
+
+	UFUNCTION(BlueprintPure, Category = "Match")
+	FHeroRTSMatchStats GetMatchStats() const { return MatchStats; }
+
+	/** Server only. Bumps the stats; each call adds to one counter. */
+	void RecordKill(bool bBuilding);
+	void RecordHeroDeath();
+	void RecordUnitTrained();
+	void RecordUnitLost();
+	void RecordGathered(const FResourceAmount& Amount);
+
 	FOnHeroRTSPlayerStateChanged OnResourcesChanged;
 	FOnHeroRTSPlayerStateChanged OnFactionAgeChanged;
 	FOnHeroRTSPlayerStateChanged OnHeroLevelChanged;
@@ -94,6 +106,9 @@ protected:
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Team")
 	uint8 TeamId = 0;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	FHeroRTSMatchStats MatchStats;
 
 	UFUNCTION()
 	void OnRep_Resources() { OnResourcesChanged.Broadcast(this); }
