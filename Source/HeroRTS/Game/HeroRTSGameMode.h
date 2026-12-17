@@ -90,6 +90,21 @@ protected:
 	void CheckForWinner();
 	void SpawnStandInsIfMissing();
 	void SpawnResourceNodesIfMissing();
+	/** Lays StartingResourceNodes out around Origin, Forward pointing away from the woods. Returns the total. */
+	FResourceAmount SpawnResourceNodesAround(const FVector& Origin, const FVector& Forward);
+
+	/** Server: gives a joining player a team. See UHeroRTSProgressionSettings::bEachPlayerOwnTeam. */
+	void AssignTeam(AHeroRTSPlayerState* NewPlayer);
+
+	/** Server: the base spot for the Nth human (1 = the first), found once per player and kept. */
+	bool FindPlayerBase(int32 PlayerNumber, FTransform& OutTransform);
+
+	virtual void RestartPlayer(AController* NewPlayer) override;
+
+	/** Join order of each human's team (first human = 1). */
+	TMap<uint8, int32> PlayerNumberByTeam;
+	TMap<int32, FTransform> PlayerBases;
+	bool bLaidOutStartingNodes = false;
 	void SpawnEnemyCommander(class AProgressionStandIn* EnemyTownHall);
 
 	/** Fallback for heroes and town halls that are destroyed without a ReportKill call. */

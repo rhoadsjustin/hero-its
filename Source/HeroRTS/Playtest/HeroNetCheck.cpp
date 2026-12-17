@@ -20,6 +20,7 @@ namespace HeroNetCheck
 	enum EClientStep : int32
 	{
 		Connect,
+		Opponents,
 		Resources,
 		CommandView,
 		PlaceTownHall,
@@ -31,7 +32,7 @@ namespace HeroNetCheck
 
 	const TCHAR* StepName(int32 Step)
 	{
-		static const TCHAR* Names[] = { TEXT("Connect"), TEXT("Resources"), TEXT("CommandView"), TEXT("PlaceTownHall"),
+		static const TCHAR* Names[] = { TEXT("Connect"), TEXT("Opponents"), TEXT("Resources"), TEXT("CommandView"), TEXT("PlaceTownHall"),
 			TEXT("TrainWorker"), TEXT("MoveHero"), TEXT("PauseRefused"), TEXT("Done") };
 		return Step >= 0 && Step <= Done ? Names[Step] : TEXT("?");
 	}
@@ -193,6 +194,33 @@ void AHeroNetCheckBot::TickClient(float DeltaSeconds)
 		{
 			Fail(FString::Printf(TEXT("pc=%d ps=%d hero=%d players=%d"), PC != nullptr, PS != nullptr,
 				PC && PC->GetPawn(), GS ? GS->PlayerArray.Num() : -1));
+		}
+		break;
+	}
+
+	case Opponents:
+	{
+		// Decided: people play against each other, so the host must be on another team, and my
+		// hero should start at my own base, away from the host's.
+		const AHeroRTSGameState* GS = World->GetGameState<AHeroRTSGameState>();
+		const AHeroRTSPlayerState* Host = nullptr;
+		for (const APlayerState* Other : GS->PlayerArray)
+		{
+			if (Other != PS && Cast<AHeroRTSPlayerState>(Other))
+			{
+				Host = Cast<AHeroRTSPlayerState>(Other);
+			}
+		}
+		const APawn* HostHero = Host ? Host->GetPawn() : nullptr;
+		const float Apart = HostHero ? FVector::Dist2D(HostHero->GetActorLocation(), PC->GetPawn()->GetActorLocation()) : -1.f;
+		if (Host && Host->GetTeamId() != PS->GetTeamId() && Apart > 2000.f)
+		{
+			Pass(FString::Printf(TEXT("me team%d, host team%d, heroes %.0f cm apart"), PS->GetTeamId(), Host->GetTeamId(), Apart));
+		}
+		else if (bTimedOut)
+		{
+			Fail(FString::Printf(TEXT("me team%d, host team%d, heroes %.0f cm apart"), PS->GetTeamId(),
+				Host ? Host->GetTeamId() : -1, Apart));
 		}
 		break;
 	}

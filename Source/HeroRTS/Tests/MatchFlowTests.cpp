@@ -7,6 +7,7 @@
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/PlayerController.h"
+#include "Progression/HeroRTSProgressionSettings.h"
 #include "Progression/ProgressionStandIns.h"
 #include "Units/ArmySubsystem.h"
 #include "Units/HeroUnit.h"
@@ -24,6 +25,12 @@ bool FHeroRTSMatchFlowRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Single-player may restart mid-match"), AHeroRTSGameMode::IsRestartAllowed(1, false));
 	TestFalse(TEXT("Multiplayer can't restart mid-match"), AHeroRTSGameMode::IsRestartAllowed(2, false));
 	TestTrue(TEXT("Anyone may restart after the match"), AHeroRTSGameMode::IsRestartAllowed(2, true));
+
+	TestEqual(TEXT("First player takes team 0"), UHeroRTSProgressionSettings::PickFreeTeam({}), (uint8)0);
+	TestEqual(TEXT("Second player skips the host and the AI"), UHeroRTSProgressionSettings::PickFreeTeam({ 0, 1 }), (uint8)2);
+	TestEqual(TEXT("Gaps are reused"), UHeroRTSProgressionSettings::PickFreeTeam({ 0, 2 }), (uint8)1);
+	TestTrue(TEXT("Versus is the default"), GetDefault<UHeroRTSProgressionSettings>()->bEachPlayerOwnTeam);
+	TestTrue(TEXT("There are spots for extra players"), GetDefault<UHeroRTSProgressionSettings>()->ExtraPlayerBaseOffsets.Num() >= 1);
 
 	TestEqual(TEXT("Clock before start"), AHeroRTSGameState::ComputeElapsed(-1.f, -1.f, 50.f), 0.f);
 	TestEqual(TEXT("Running clock"), AHeroRTSGameState::ComputeElapsed(10.f, -1.f, 70.f), 60.f);
