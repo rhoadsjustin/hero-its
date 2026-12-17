@@ -137,9 +137,14 @@ bool FHeroRTSXPAndAgeTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Wood spent"), PS->GetResources().Wood, 5);
 		TestEqual(TEXT("Stone spent"), PS->GetResources().Stone, 0);
 
+		const FResourceAmount Cost3 = Settings->Age3Cost;
+		TestTrue(TEXT("Next price is Age 3's"), Progression->GetNextAgeCost().Wood == Cost3.Wood && Progression->GetNextAgeCost().Stone == Cost3.Stone);
+		PS->AddResources(Cost3);
+		TestTrue(TEXT("Age 3 bought"), Progression->TryAdvanceAge());
+		TestEqual(TEXT("Now Age 3"), PS->GetFactionAge(), EFactionAge::Age3);
 		PS->AddResources(FResourceAmount(100000, 100000));
-		TestFalse(TEXT("No age past Age 2 in milestone 1"), Progression->TryAdvanceAge());
-		TestEqual(TEXT("Stays Age 2"), PS->GetFactionAge(), EFactionAge::Age2);
+		TestFalse(TEXT("No age past Age 3"), Progression->TryAdvanceAge());
+		TestEqual(TEXT("Stays Age 3"), PS->GetFactionAge(), EFactionAge::Age3);
 	}
 
 	GEngine->DestroyWorldContext(World);

@@ -75,7 +75,7 @@ public:
 
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
-	/** The weapon set for a faction age. Age 3 falls back to Age 2 until the warhammer exists. */
+	/** The weapon set for a faction age. */
 	const FWarlordWeaponStats& GetWeaponForAge(EFactionAge Age) const;
 
 	static const UWarlordCombatSettings& Get() { return *GetDefault<UWarlordCombatSettings>(); }
@@ -94,6 +94,13 @@ public:
 	/** Age 2: steel war axe and kite shield. Wider, heavier swings that cleave. */
 	UPROPERTY(Config, EditAnywhere, Category = "Weapons")
 	FWarlordWeaponStats Age2Weapon;
+
+	/**
+	 * Age 3: two-handed warhammer, no shield. Slow, heavy blows with bonus damage to buildings,
+	 * so the hero can break walls himself. GUESS: blocking still works (with the haft).
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Weapons")
+	FWarlordWeaponStats Age3Weapon;
 
 	// --- Block ---
 

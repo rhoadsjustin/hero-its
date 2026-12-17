@@ -40,7 +40,7 @@ trained and lost, wood and stone gathered).
 | Place, cancel, rotate the ghost | Left click, right click or Esc, R | A, B, RB |
 | Train a soldier at the barracks | T | Y |
 | Train a worker at the town hall | V (or T over the town hall) | D-pad down |
-| Advance to Age 2 | U | D-pad right |
+| Advance to the next age (Age 2, then Age 3) | U | D-pad right |
 | Switch to third person | Tab | View |
 
 The HUD shows wood and stone, the age, hero level and XP, army size and cap, and the worker count.

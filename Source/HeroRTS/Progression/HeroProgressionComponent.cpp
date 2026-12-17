@@ -84,9 +84,9 @@ void UHeroProgressionComponent::AddXP(int32 Amount)
 FResourceAmount UHeroProgressionComponent::GetNextAgeCost() const
 {
 	const AHeroRTSPlayerState* PS = GetHeroPlayerState();
-	if (PS && PS->GetFactionAge() == EFactionAge::Age1)
+	if (PS && PS->GetFactionAge() < GetDefault<UHeroRTSProgressionSettings>()->MaxFactionAge)
 	{
-		return GetDefault<UHeroRTSProgressionSettings>()->Age2Cost;
+		return GetDefault<UHeroRTSProgressionSettings>()->GetCostToAdvanceFrom(PS->GetFactionAge());
 	}
 	return FResourceAmount();
 }
@@ -98,8 +98,7 @@ bool UHeroProgressionComponent::CanAdvanceAge() const
 	{
 		return false;
 	}
-	// Only Age 1 to Age 2 has a price in milestone 1.
-	return PS->GetFactionAge() == EFactionAge::Age1 && PS->CanAfford(GetNextAgeCost());
+	return PS->CanAfford(GetNextAgeCost());
 }
 
 bool UHeroProgressionComponent::TryAdvanceAge()
@@ -114,8 +113,9 @@ bool UHeroProgressionComponent::TryAdvanceAge()
 	{
 		return false;
 	}
-	PS->SetFactionAge(EFactionAge::Age2);
-	UE_LOG(LogHeroRTS, Log, TEXT("%s advanced to Age 2"), *PS->GetPlayerName());
+	const EFactionAge Next = static_cast<EFactionAge>(static_cast<uint8>(PS->GetFactionAge()) + 1);
+	PS->SetFactionAge(Next);
+	UE_LOG(LogHeroRTS, Log, TEXT("%s advanced to Age %d"), *PS->GetPlayerName(), static_cast<int32>(Next) + 1);
 	return true;
 }
 

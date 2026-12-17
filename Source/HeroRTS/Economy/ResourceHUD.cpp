@@ -63,7 +63,7 @@ FString AResourceHUD::GetStatusText() const
 	{
 		return FString();
 	}
-	FString Text = FString::Printf(TEXT("Age %d   Hero level %d"), PS->GetFactionAge() == EFactionAge::Age1 ? 1 : 2, PS->GetHeroLevel());
+	FString Text = FString::Printf(TEXT("Age %d   Hero level %d"), static_cast<int32>(PS->GetFactionAge()) + 1, PS->GetHeroLevel());
 	if (const UHeroProgressionComponent* Progression = UHeroProgressionComponent::Find(PS))
 	{
 		const int32 Next = Progression->GetXPForNextLevel();
@@ -85,10 +85,11 @@ FString AResourceHUD::GetCommandHelpText() const
 		return FString();
 	}
 	FString Text = TEXT("1 Town hall   2 Barracks   3 Tower   T Train soldier   V Train worker");
-	if (PS->GetFactionAge() == EFactionAge::Age1)
+	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
+	if (PS->GetFactionAge() < Settings->MaxFactionAge)
 	{
-		const FResourceAmount Cost = GetDefault<UHeroRTSProgressionSettings>()->Age2Cost;
-		Text += FString::Printf(TEXT("   U Age 2 (%d wood, %d stone)"), Cost.Wood, Cost.Stone);
+		const FResourceAmount Cost = Settings->GetCostToAdvanceFrom(PS->GetFactionAge());
+		Text += FString::Printf(TEXT("   U Age %d (%d wood, %d stone)"), static_cast<int32>(PS->GetFactionAge()) + 2, Cost.Wood, Cost.Stone);
 	}
 	return Text;
 }

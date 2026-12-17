@@ -81,13 +81,20 @@ public:
 
 	// --- Faction age ---
 
-	/** Price of Age 2. Milestone 1 stops at Age 2. */
+	/** Price of Age 2. */
 	UPROPERTY(Config, EditAnywhere, Category = "Faction Age")
 	FResourceAmount Age2Cost;
 
+	/** Price of Age 3 (the Warlord's warhammer). */
+	UPROPERTY(Config, EditAnywhere, Category = "Faction Age")
+	FResourceAmount Age3Cost;
+
 	/** Highest age that can be bought in this build. */
 	UPROPERTY(Config, EditAnywhere, Category = "Faction Age")
-	EFactionAge MaxFactionAge = EFactionAge::Age2;
+	EFactionAge MaxFactionAge = EFactionAge::Age3;
+
+	/** Price to advance from Age to the next one; zero when there is no next age. */
+	FResourceAmount GetCostToAdvanceFrom(EFactionAge Age) const;
 
 	// --- Respawn ---
 
