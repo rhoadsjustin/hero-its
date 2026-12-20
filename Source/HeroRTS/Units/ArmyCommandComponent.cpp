@@ -1,5 +1,6 @@
 #include "Units/ArmyCommandComponent.h"
 
+#include "Buildings/HeroBuilding.h"
 #include "Economy/HeroWorker.h"
 #include "Economy/ResourceNode.h"
 #include "Engine/HitResult.h"
@@ -331,6 +332,20 @@ int32 UArmyCommandComponent::ExecuteWorkerOrder(const AHeroRTSPlayerState* Playe
 	if (Workers.IsEmpty())
 	{
 		return 0;
+	}
+
+	// A damaged building of their own: repair it.
+	if (AHeroBuilding* Building = Cast<AHeroBuilding>(Target); IsValid(Building) && Building->NeedsRepair())
+	{
+		int32 Repairing = 0;
+		for (AHeroWorker* Worker : Workers)
+		{
+			Repairing += Worker->OrderRepair(Building) ? 1 : 0;
+		}
+		if (Repairing > 0)
+		{
+			return Repairing;
+		}
 	}
 
 	AResourceNode* Node = Cast<AResourceNode>(Target);

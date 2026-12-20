@@ -20,6 +20,7 @@ struct FHitResult;
  *   Left click anything else   - clear the selection (unless Shift is held).
  *   Right click enemy          - selected units attack it; selected workers walk there.
  *   Right click resource node  - selected workers gather from it; units move there.
+ *   Right click damaged own building - selected workers repair it; units move there.
  *   Right click ground         - everyone selected moves there in a loose grid.
  *
  * Selection is local to the player's machine. Orders go to the server in one RPC, which
