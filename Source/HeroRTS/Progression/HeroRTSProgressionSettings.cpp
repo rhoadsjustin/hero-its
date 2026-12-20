@@ -68,3 +68,9 @@ uint8 UHeroRTSProgressionSettings::PickFreeTeam(const TSet<uint8>& Taken)
 	}
 	return Team;
 }
+
+float UHeroRTSProgressionSettings::GetRespawnDelay(int32 HeroLevel) const
+{
+	const float Delay = HeroRespawnDelay + HeroRespawnDelayPerLevel * (FMath::Max(1, HeroLevel) - 1);
+	return MaxHeroRespawnDelay > 0.f ? FMath::Min(Delay, MaxHeroRespawnDelay) : Delay;
+}

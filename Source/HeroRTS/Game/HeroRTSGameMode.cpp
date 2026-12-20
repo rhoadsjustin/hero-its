@@ -212,8 +212,9 @@ void AHeroRTSGameMode::SetPlayerDefaults(APawn* PlayerPawn)
 {
 	Super::SetPlayerDefaults(PlayerPawn);
 	AController* PC = PlayerPawn ? PlayerPawn->GetController() : nullptr;
-	if (const AHeroRTSPlayerState* PS = PC ? PC->GetPlayerState<AHeroRTSPlayerState>() : nullptr)
+	if (AHeroRTSPlayerState* PS = PC ? PC->GetPlayerState<AHeroRTSPlayerState>() : nullptr)
 	{
+		PS->SetRespawnTime(-1.f);
 		RegisterHero(PlayerPawn, PS->GetTeamId(), PC);
 	}
 }
@@ -417,13 +418,24 @@ void AHeroRTSGameMode::HandleHeroDeath(AActor* Hero, uint8 TeamId, AController* 
 		{
 			Hero->SetLifeSpan(Settings->DeadHeroLifeSpan);
 		}
+		AHeroRTSPlayerState* PS = HeroController->GetPlayerState<AHeroRTSPlayerState>();
 		if (bCanRespawn)
 		{
+			const float Delay = FMath::Max(Settings->GetRespawnDelay(PS ? PS->GetHeroLevel() : 1), 0.1f);
 			FTimerHandle Handle;
 			const TWeakObjectPtr<AController> WeakController(HeroController);
 			GetWorldTimerManager().SetTimer(Handle,
 				FTimerDelegate::CreateUObject(this, &AHeroRTSGameMode::RespawnPlayerHero, WeakController, TeamId),
-				FMath::Max(Settings->HeroRespawnDelay, 0.1f), false);
+				Delay, false);
+			if (PS)
+			{
+				PS->SetRespawnTime(GetWorld()->GetTimeSeconds() + Delay);
+			}
+			UE_LOG(LogHeroRTS, Log, TEXT("Respawn in %.0f s (hero level %d)"), Delay, PS ? PS->GetHeroLevel() : 1);
+		}
+		else if (PS)
+		{
+			PS->SetRespawnTime(-2.f);
 		}
 	}
 	else if (AProgressionStandIn* StandIn = Cast<AProgressionStandIn>(Hero); StandIn && bCanRespawn)
@@ -436,7 +448,7 @@ void AHeroRTSGameMode::HandleHeroDeath(AActor* Hero, uint8 TeamId, AController* 
 			{
 				WeakStandIn->Revive();
 			}
-		}), FMath::Max(Settings->HeroRespawnDelay, 0.1f), false);
+		}), FMath::Max(Settings->GetRespawnDelay(1), 0.1f), false);
 	}
 }
 
@@ -446,6 +458,11 @@ void AHeroRTSGameMode::RespawnPlayerHero(TWeakObjectPtr<AController> HeroControl
 	// The town hall may have fallen while the hero was waiting.
 	if (!Controller || bMatchOver || !Outcome.CanRespawn(TeamId) || Controller->GetPawn())
 	{
+		AHeroRTSPlayerState* PS = Controller ? Controller->GetPlayerState<AHeroRTSPlayerState>() : nullptr;
+		if (PS && !Controller->GetPawn())
+		{
+			PS->SetRespawnTime(-2.f);
+		}
 		return;
 	}
 	FTransform SpawnAt;

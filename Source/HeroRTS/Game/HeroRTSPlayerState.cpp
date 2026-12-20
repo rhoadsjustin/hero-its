@@ -1,5 +1,7 @@
 #include "Game/HeroRTSPlayerState.h"
 
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/HeroPlayerController.h"
 
@@ -19,6 +21,7 @@ void AHeroRTSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(AHeroRTSPlayerState, HeroLevel);
 	DOREPLIFETIME(AHeroRTSPlayerState, TeamId);
 	DOREPLIFETIME(AHeroRTSPlayerState, MatchStats);
+	DOREPLIFETIME(AHeroRTSPlayerState, RespawnServerTime);
 }
 
 void AHeroRTSPlayerState::SetViewMode(EHeroViewMode NewMode)
@@ -147,4 +150,28 @@ void AHeroRTSPlayerState::RecordGathered(const FResourceAmount& Amount)
 		MatchStats.Gathered.Wood += FMath::Max(0, Amount.Wood);
 		MatchStats.Gathered.Stone += FMath::Max(0, Amount.Stone);
 	}
+}
+
+void AHeroRTSPlayerState::SetRespawnTime(float ServerTime)
+{
+	if (HasAuthority())
+	{
+		RespawnServerTime = ServerTime;
+	}
+}
+
+float AHeroRTSPlayerState::GetRespawnSecondsLeft() const
+{
+	if (RespawnServerTime <= -2.f)
+	{
+		return -1.f;
+	}
+	if (RespawnServerTime < 0.f)
+	{
+		return 0.f;
+	}
+	const UWorld* World = GetWorld();
+	const AGameStateBase* GS = World ? World->GetGameState() : nullptr;
+	const float Now = GS ? GS->GetServerWorldTimeSeconds() : (World ? World->GetTimeSeconds() : 0.f);
+	return FMath::Max(0.f, RespawnServerTime - Now);
 }

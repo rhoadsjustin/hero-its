@@ -68,6 +68,17 @@ public:
 	/** Server only. */
 	void SetTeamId(uint8 NewTeamId);
 
+	// --- Respawn ---
+
+	/**
+	 * Seconds until this player's hero respawns: 0 while alive, -1 when it will not respawn
+	 * (town hall gone). Uses server time, so it works on clients.
+	 */
+	float GetRespawnSecondsLeft() const;
+
+	/** Server only. Server world time of the respawn; -1 = alive, -2 = no respawn left. */
+	void SetRespawnTime(float ServerTime);
+
 	// --- Match stats (end-of-match screen) ---
 
 	UFUNCTION(BlueprintPure, Category = "Match")
@@ -109,6 +120,9 @@ protected:
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	FHeroRTSMatchStats MatchStats;
+
+	UPROPERTY(Replicated)
+	float RespawnServerTime = -1.f;
 
 	UFUNCTION()
 	void OnRep_Resources() { OnResourcesChanged.Broadcast(this); }
