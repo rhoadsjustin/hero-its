@@ -95,6 +95,8 @@ AHeroCharacter::AHeroCharacter()
 	// Skinned Warlord model from Content/Art; the placeholder cylinder stays if it is missing.
 	ArtComponent = CreateDefaultSubobject<UHeroCharacterArtComponent>(TEXT("Art"));
 	ArtComponent->Art = FHeroCharacterArtSet::ForCharacter(TEXT("Warlord"));
+	// The hero's armour follows WeaponAge (ApplyWeaponForAge), not the player state directly.
+	ArtComponent->bFollowOwnerAge = false;
 	ArtComponent->AddPlaceholder(PlaceholderBody);
 
 	ApplyWeaponArt();
@@ -288,6 +290,10 @@ void AHeroCharacter::ApplyWeaponForAge(EFactionAge Age)
 {
 	const bool bChanged = WeaponAge != Age;
 	WeaponAge = Age;
+	if (ArtComponent)
+	{
+		ArtComponent->SetAge(Age); // armour per age; before the weapons re-attach to the new mesh
+	}
 	if (bChanged)
 	{
 		// A new weapon starts a fresh combo.

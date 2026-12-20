@@ -2,6 +2,7 @@
     scripts/cloud/import-art.sh [fbx_dir]
 Re-running replaces the assets in place, so references from code keep working."""
 import os
+import re
 import sys
 
 import unreal
@@ -124,8 +125,12 @@ def import_static(fbx, dest):
     return mesh
 
 
-def import_skeletal(fbx, dest):
+def import_skeletal(fbx, dest, skeleton=None):
+    """skeleton: import onto an existing skeleton (per-age gear and head variants of a character
+    share the plain mesh's skeleton, so its animations play on them)."""
     ui = base_ui()
+    if skeleton:
+        ui.set_editor_property('skeleton', skeleton)
     ui.set_editor_property('import_mesh', True)
     ui.set_editor_property('import_as_skeletal', True)
     ui.set_editor_property('import_animations', False)
@@ -180,15 +185,28 @@ def import_anim(fbx, dest, skeleton):
 
 
 files = sorted(os.listdir(SRC))
+# SK_<Name>.fbx is a character's plain mesh; SK_<Name>_A2.fbx, SK_<Name>_V2.fbx and
+# SK_<Name>_A2_V3.fbx are its per-age gear and head variants, imported onto the same skeleton.
+VARIANT = re.compile(r'^SK_(?P<name>[A-Za-z]+)(_A\d)?(_V\d)?\.fbx$')
+skeletons = {}
 for f in files:
-    if f.startswith('SK_') and f.endswith('.fbx'):
-        name = f[3:-4]
+    m = VARIANT.match(f)
+    if m and f == 'SK_%s.fbx' % m.group('name'):
+        name = m.group('name')
         dest = '%s/Characters/%s' % (ROOT, name)
         mesh = import_skeletal(os.path.join(SRC, f), dest)
         skel = mesh.get_editor_property('skeleton')
+        skeletons[name] = skel
         for a in files:
             if a.startswith('A_%s_' % name) and a.endswith('.fbx'):
                 import_anim(os.path.join(SRC, a), dest, skel)
+for f in files:
+    m = VARIANT.match(f)
+    if m and f != 'SK_%s.fbx' % m.group('name'):
+        name = m.group('name')
+        if name not in skeletons:
+            raise RuntimeError('No plain mesh SK_%s.fbx for %s' % (name, f))
+        import_skeletal(os.path.join(SRC, f), '%s/Characters/%s' % (ROOT, name), skeletons[name])
 for f in files:
     if f.startswith('SM_') and f.endswith('.fbx'):
         sub = 'Buildings' if f[3:-4] in ('TownHall', 'Barracks', 'Tower') else 'Weapons'

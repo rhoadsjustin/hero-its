@@ -30,3 +30,4 @@ compile_commands.json
 *.ipa
 *.apk
 Art/Export/
+__pycache__/

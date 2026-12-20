@@ -5,6 +5,7 @@
 #include "Components/MeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/Character.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ReferenceSkeleton.h"
@@ -30,6 +31,17 @@ FHeroCharacterArtSet FHeroCharacterArtSet::ForCharacter(const TCHAR* Name)
 	{
 		return HeroArt::Asset<UAnimSequence>(Folder, FString::Printf(TEXT("A_%s_%s"), Name, Clip));
 	};
+	// Suffix "" for the plain mesh, else e.g. "_A2" (age 2 gear) or "_A2_V3" (its third head).
+	auto Meshes = [&Folder, Name](const TCHAR* AgeSuffix, int32 FirstVariant, int32 NumVariants)
+	{
+		TArray<TSoftObjectPtr<USkeletalMesh>> List;
+		for (int32 Variant = FirstVariant; Variant <= NumVariants; ++Variant)
+		{
+			const FString VariantSuffix = Variant > 1 ? FString::Printf(TEXT("_V%d"), Variant) : FString();
+			List.Add(HeroArt::Asset<USkeletalMesh>(Folder, FString::Printf(TEXT("SK_%s%s%s"), Name, AgeSuffix, *VariantSuffix)));
+		}
+		return List;
+	};
 
 	FHeroCharacterArtSet Set;
 	Set.Mesh = HeroArt::Asset<USkeletalMesh>(Folder, FString::Printf(TEXT("SK_%s"), Name));
@@ -45,10 +57,19 @@ FHeroCharacterArtSet FHeroCharacterArtSet::ForCharacter(const TCHAR* Name)
 	{
 		Set.Bash = Anim(TEXT("Bash"));
 		Set.WarCry = Anim(TEXT("WarCry"));
+		Set.Age2Meshes = Meshes(TEXT("_A2"), 1, 1);
+		Set.Age3Meshes = Meshes(TEXT("_A3"), 1, 1);
+	}
+	if (N == TEXT("Soldier"))
+	{
+		// Three head variants per troop type, and Age 2 gear (mail, steel helm with a plume).
+		Set.Age1Variants = Meshes(TEXT(""), 2, 3);
+		Set.Age2Meshes = Meshes(TEXT("_A2"), 1, 3);
 	}
 	if (N == TEXT("Worker"))
 	{
 		Set.Work = Anim(TEXT("Work"));
+		Set.Age1Variants = Meshes(TEXT(""), 2, 3);
 	}
 	return Set;
 }
@@ -85,7 +106,7 @@ bool UHeroCharacterArtComponent::ApplyArt()
 	{
 		return false;
 	}
-	USkeletalMesh* Model = Art.Mesh.LoadSynchronous();
+	USkeletalMesh* Model = LoadMeshForAge(ArtAge);
 	if (!Model)
 	{
 		return false;
@@ -139,6 +160,90 @@ bool UHeroCharacterArtComponent::AttachToBone(USceneComponent* Component, FName 
 	Component->SetRelativeTransform(Modeled.GetRelativeTransform(BoneRest));
 	LastTeam = 254; // re-tint: the attached mesh may be new
 	return true;
+}
+
+int32 UHeroCharacterArtComponent::GetVariantIndex() const
+{
+	// Cosmetic only: a stable pick per actor so a squad doesn't look cloned.
+	return GetOwner() ? static_cast<int32>(GetTypeHash(GetOwner()->GetFName()) % 9973u) : 0;
+}
+
+USkeletalMesh* UHeroCharacterArtComponent::LoadMeshForAge(EFactionAge Age) const
+{
+	auto Pick = [this](const TArray<TSoftObjectPtr<USkeletalMesh>>& List) -> USkeletalMesh*
+	{
+		if (List.Num() == 0)
+		{
+			return nullptr;
+		}
+		USkeletalMesh* Mesh = List[GetVariantIndex() % List.Num()].LoadSynchronous();
+		return Mesh ? Mesh : List[0].LoadSynchronous();
+	};
+	if (Age >= EFactionAge::Age3)
+	{
+		if (USkeletalMesh* Mesh = Pick(Art.Age3Meshes))
+		{
+			return Mesh;
+		}
+	}
+	if (Age >= EFactionAge::Age2)
+	{
+		if (USkeletalMesh* Mesh = Pick(Art.Age2Meshes))
+		{
+			return Mesh;
+		}
+	}
+	TArray<TSoftObjectPtr<USkeletalMesh>> Age1;
+	if (!Art.Mesh.IsNull())
+	{
+		Age1.Add(Art.Mesh);
+	}
+	Age1.Append(Art.Age1Variants);
+	return Pick(Age1);
+}
+
+void UHeroCharacterArtComponent::SetAge(EFactionAge Age)
+{
+	if (Age == ArtAge)
+	{
+		return;
+	}
+	ArtAge = Age;
+	USkeletalMeshComponent* MeshComp = GetOwnerMesh();
+	if (!bApplied || !MeshComp)
+	{
+		return; // ApplyArt picks up ArtAge
+	}
+	USkeletalMesh* Model = LoadMeshForAge(Age);
+	if (Model && Model != MeshComp->GetSkeletalMeshAsset())
+	{
+		// Same skeleton, so bone attachments (weapons) stay put; replay the current clip.
+		MeshComp->SetSkeletalMesh(Model, false);
+		CurrentAnim = nullptr;
+		LastTeam = 254;
+	}
+}
+
+void UHeroCharacterArtComponent::RefreshAge()
+{
+	AActor* Owner = GetOwner();
+	const AHeroRTSPlayerState* PlayerState = nullptr;
+	if (const APawn* Pawn = Cast<APawn>(Owner))
+	{
+		PlayerState = Pawn->GetPlayerState<AHeroRTSPlayerState>();
+	}
+	if (!PlayerState && Owner)
+	{
+		static const FName OwningPlayerName(TEXT("OwningPlayer"));
+		if (const FObjectPropertyBase* Prop = FindFProperty<FObjectPropertyBase>(Owner->GetClass(), OwningPlayerName))
+		{
+			PlayerState = Cast<AHeroRTSPlayerState>(Prop->GetObjectPropertyValue_InContainer(Owner));
+		}
+	}
+	if (PlayerState)
+	{
+		SetAge(PlayerState->GetFactionAge());
+	}
 }
 
 void UHeroCharacterArtComponent::PlayAction(EHeroArtAction Action)
@@ -201,6 +306,10 @@ void UHeroCharacterArtComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		return;
 	}
 	ActionTimeLeft = FMath::Max(0.f, ActionTimeLeft - DeltaTime);
+	if (bFollowOwnerAge)
+	{
+		RefreshAge();
+	}
 	RefreshTeamColor();
 
 	USkeletalMeshComponent* MeshComp = GetOwnerMesh();
@@ -256,14 +365,16 @@ void UHeroCharacterArtComponent::SetTeamColor(const FLinearColor& Color)
 
 FLinearColor UHeroCharacterArtComponent::TeamColor(uint8 TeamId)
 {
-	// Same colours as the unit placeholders (HeroUnit.cpp). Unknown team = neutral grey.
+	// The art style guide's team colours (sRGB, converted to linear here); same list as
+	// TEAM_COLOURS in Art/Blender/style.py. Unknown team = neutral grey. The unit placeholders
+	// (HeroUnit.cpp) use these too.
 	static const FLinearColor Colors[] = {
-		FLinearColor(0.1f, 0.35f, 1.f),
-		FLinearColor(0.9f, 0.1f, 0.1f),
-		FLinearColor(0.1f, 0.8f, 0.2f),
-		FLinearColor(0.9f, 0.8f, 0.1f),
+		FLinearColor(FColor(0x2D, 0x6B, 0xE0)), // blue
+		FLinearColor(FColor(0xD8, 0x35, 0x2A)), // red
+		FLinearColor(FColor(0x2F, 0xA8, 0x4F)), // green
+		FLinearColor(FColor(0x8E, 0x4F, 0xD6)), // purple
 	};
-	return TeamId < UE_ARRAY_COUNT(Colors) ? Colors[TeamId] : FLinearColor(0.45f, 0.45f, 0.42f);
+	return TeamId < UE_ARRAY_COUNT(Colors) ? Colors[TeamId] : FLinearColor(FColor(0x77, 0x75, 0x6F));
 }
 
 void UHeroCharacterArtComponent::ApplyTeamColor(UMeshComponent* Mesh, const FLinearColor& Color)

@@ -22,17 +22,10 @@
 
 namespace HeroUnitVisuals
 {
-	// GUESS: team colours until factions have art. Index = team id.
-	static const FLinearColor TeamColors[] = {
-		FLinearColor(0.1f, 0.35f, 1.f),  // team 0: blue
-		FLinearColor(0.9f, 0.1f, 0.1f),  // team 1: red
-		FLinearColor(0.1f, 0.8f, 0.2f),  // team 2: green
-		FLinearColor(0.9f, 0.8f, 0.1f),  // team 3: yellow
-	};
-
+	// Team colours from the art style guide, shared with the art (index = team id).
 	FLinearColor ColorFor(uint8 TeamId)
 	{
-		return static_cast<int32>(TeamId) < static_cast<int32>(UE_ARRAY_COUNT(TeamColors)) ? TeamColors[TeamId] : FLinearColor(0.5f, 0.5f, 0.5f);
+		return UHeroCharacterArtComponent::TeamColor(TeamId);
 	}
 }
 
