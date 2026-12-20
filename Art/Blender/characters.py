@@ -118,11 +118,12 @@ def head(j, skin, hair, facial, facial_colour=None):
     fc = facial_colour or hair
     part(limb((0, 0, j['neck'] - 0.02), (0, 0, j['head'] + 0.05), 0.24 * hh), skin, 'neck')
     part(box((fw, fd, fh), loc=(0, 0, zc)), skin, 'head')
-    part(box((fw * 1.04, fd * 0.2, fh * 0.13), loc=(0, -fd / 2 + fd * 0.04, zc + fh * 0.2)), skin, 'head')
+    # A shallow brow: a deep one shades the whole eye line into a dark band from above.
+    part(box((fw * 1.02, fd * 0.1, fh * 0.1), loc=(0, -fd / 2 + fd * 0.03, zc + fh * 0.19)), skin, 'head')
     for s in (1, -1):
-        part(box((fw * 0.18, 0.012, fh * 0.055), loc=(s * fw * 0.22, -fd / 2 - 0.004, zc + fh * 0.08), bevel=0), DARK, 'head', jitter=0)
+        part(box((fw * 0.16, 0.012, fh * 0.05), loc=(s * fw * 0.22, -fd / 2 - 0.004, zc + fh * 0.08), bevel=0), LEATHER_DARK, 'head', jitter=0)
     part(box((fw * 0.2, fd * 0.2, fh * 0.26), loc=(0, -fd / 2 - fd * 0.07, zc - fh * 0.04), taper=(0.7, 0.6)), skin, 'head')
-    part(box((fw * 1.04, fd * 0.5, fh * 0.62), loc=(0, fd * 0.27, zc + fh * 0.12)), hair, 'head')
+    part(box((fw * 1.04, fd * 0.3, fh * 0.55), loc=(0, fd * 0.37, zc + fh * 0.1)), hair, 'head')
     if facial == 'beard':
         part(box((fw * 1.05, fd * 0.45, fh * 0.42), loc=(0, -fd * 0.3, zc - fh * 0.33)), fc, 'head')
         part(box((fw * 0.56, fd * 0.32, fh * 0.32), loc=(0, -fd * 0.4, zc - fh * 0.62), taper=(1.4, 1.2)), fc, 'head')

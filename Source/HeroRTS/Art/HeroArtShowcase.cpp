@@ -189,8 +189,8 @@ void UHeroArtShowcase::Setup()
 		}
 	});
 	At(1.5f, [this]() { Shot(TEXT("01_lineup"), FVector(-760.f, 0.f, 190.f), FVector(0.f, 0.f, 110.f), 50.f); });
-	At(2.5f, [this]() { Shot(TEXT("02_warlord_age1"), FVector(-300.f, -230.f, 175.f), FVector(0.f, -330.f, 120.f), 40.f); });
-	At(3.5f, [this]() { Shot(TEXT("03_warlord_age2_age3"), FVector(-330.f, -30.f, 175.f), FVector(0.f, -120.f, 120.f), 45.f); });
+	At(2.5f, [this]() { Shot(TEXT("02_warlord_age1"), FVector(-380.f, -230.f, 215.f), FVector(0.f, -330.f, 160.f), 40.f); });
+	At(3.5f, [this]() { Shot(TEXT("03_warlord_age2_age3"), FVector(-430.f, -40.f, 215.f), FVector(0.f, -120.f, 155.f), 45.f); });
 	At(4.4f, [this]()
 	{
 		auto Play = [](AActor* Actor, EHeroArtAction Action)
@@ -218,19 +218,20 @@ void UHeroArtShowcase::Setup()
 	At(7.5f, [this]() { Shot(TEXT("06_buildings"), FVector(-1500.f, -2600.f, 900.f), FVector(1600.f, 150.f, 300.f), 55.f); });
 	At(8.5f, [this]() { Shot(TEXT("07_command_view"), FVector(-1500.f, -300.f, 2600.f), FVector(900.f, 0.f, 0.f), 60.f); });
 	// The style guide's readability checks: the default command camera (22 m out, 60 degrees down,
-	// 55 degree FOV) and the zoomed-out one (50 m), aimed at the line-up.
+	// 55 degree FOV) and the zoomed-out one (50 m), aimed at the line-up. A second apart, so the
+	// first capture lands before the camera moves.
 	At(8.9f, [this]() { Shot(TEXT("10_command_22m"), FVector(-1100.f, 0.f, 110.f + 1905.f), FVector(0.f, 0.f, 110.f), 55.f); });
-	At(9.3f, [this]() { Shot(TEXT("11_command_50m"), FVector(-2500.f, 0.f, 110.f + 4330.f), FVector(0.f, 0.f, 110.f), 55.f); });
-	At(9.7f, [this]()
+	At(9.9f, [this]() { Shot(TEXT("11_command_50m"), FVector(-2500.f, 0.f, 110.f + 4330.f), FVector(0.f, 0.f, 110.f), 55.f); });
+	At(10.7f, [this]()
 	{
 		if (Soldiers.IsValidIndex(1))
 		{
 			Soldiers[1]->TakeDamage(100000.f, FDamageEvent(), nullptr, nullptr);
 		}
 	});
-	At(10.6f, [this]() { Shot(TEXT("08_fallen_soldier"), FVector(-650.f, 450.f, 320.f), FVector(-150.f, 900.f, 40.f), 50.f); });
-	At(12.0f, [this]() { Shot(TEXT("09_worker_gathering"), FVector(250.f, -250.f, 260.f), FVector(700.f, -700.f, 80.f), 55.f); });
-	At(13.5f, []()
+	At(11.6f, [this]() { Shot(TEXT("08_fallen_soldier"), FVector(-650.f, 450.f, 320.f), FVector(-150.f, 900.f, 40.f), 50.f); });
+	At(13.0f, [this]() { Shot(TEXT("09_worker_gathering"), FVector(250.f, -250.f, 260.f), FVector(700.f, -700.f, 80.f), 55.f); });
+	At(14.5f, []()
 	{
 		UE_LOG(LogHeroRTS, Display, TEXT("ARTSHOW| done"));
 		FPlatformMisc::RequestExit(false);

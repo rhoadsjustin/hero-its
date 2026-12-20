@@ -24,9 +24,24 @@ bool FHeroArtCharacterAssetsTest::RunTest(const FString& Parameters)
 		{
 			continue;
 		}
-		// Roughly human sized, in centimetres (catches a metres-vs-centimetres import).
-		const float Height = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;
-		TestTrue(FString::Printf(TEXT("%s is 1.3-2.3 m tall (%.0f cm)"), Name, Height), Height > 130.f && Height < 230.f);
+		// Roughly human sized, in centimetres (catches a metres-vs-centimetres import). The style
+		// guide's heights are 1.5-2.2 m; hats, helms, horns and crests add up to about 0.5 m.
+		// Every age and head variant must share the plain mesh's skeleton, or the clips won't play.
+		TArray<TSoftObjectPtr<USkeletalMesh>> All = {Set.Mesh};
+		All.Append(Set.Age1Variants);
+		All.Append(Set.Age2Meshes);
+		All.Append(Set.Age3Meshes);
+		for (const TSoftObjectPtr<USkeletalMesh>& Look : All)
+		{
+			USkeletalMesh* LookMesh = Look.LoadSynchronous();
+			if (!TestNotNull(FString::Printf(TEXT("%s loads"), *Look.ToString()), LookMesh))
+			{
+				continue;
+			}
+			const float Height = LookMesh->GetImportedBounds().BoxExtent.Z * 2.f;
+			TestTrue(FString::Printf(TEXT("%s is 1.3-2.8 m tall (%.0f cm)"), *LookMesh->GetName(), Height), Height > 130.f && Height < 280.f);
+			TestTrue(FString::Printf(TEXT("%s uses %s's skeleton"), *LookMesh->GetName(), Name), LookMesh->GetSkeleton() == Mesh->GetSkeleton());
+		}
 		for (const TSoftObjectPtr<UAnimSequence>* Clip : {&Set.Idle, &Set.Walk, &Set.Death, &Set.Attack, &Set.Bash, &Set.WarCry, &Set.Work})
 		{
 			if (!Clip->IsNull())
