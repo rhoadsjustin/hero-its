@@ -65,7 +65,8 @@ The intent is that neither track can be ignored: a pure fighter stalls on gear, 
 
 These were raised and left for later. Do not build an answer to them without asking.
 
-- **Respawn cost.** Suggested: a respawn timer that grows with hero level, so late deaths hurt more.
+- ~~Respawn cost.~~ **Decided 2026-12-17:** a respawn timer that grows with hero level (8 s at level 1, +5 s per level, capped at 60 s; numbers in Project Settings > Game > Hero RTS Progression). No resource cost.
+- ~~Multiplayer sides.~~ **Decided 2026-12-17:** people play against each other; each human gets their own team and base, and the AI faction keeps its own.
 - **Town hall rebuilding.** Can a razed town hall be rebuilt? Yes makes matches swing back; no makes them end faster.
 - **Networked destruction design.** One idea on the table, not decided: a server-authoritative model where the server (PlayFab Multiplayer Servers) decides fracture events and gameplay-relevant collapse, and each client simulates cosmetic debris locally.
 - **How command view looks and controls on a gamepad.**

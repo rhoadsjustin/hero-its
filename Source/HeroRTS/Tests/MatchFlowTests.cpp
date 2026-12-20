@@ -32,6 +32,17 @@ bool FHeroRTSMatchFlowRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Versus is the default"), GetDefault<UHeroRTSProgressionSettings>()->bEachPlayerOwnTeam);
 	TestTrue(TEXT("There are spots for extra players"), GetDefault<UHeroRTSProgressionSettings>()->ExtraPlayerBaseOffsets.Num() >= 1);
 
+	{
+		const UHeroRTSProgressionSettings* S = GetDefault<UHeroRTSProgressionSettings>();
+		TestEqual(TEXT("Level 1 respawn is the base delay"), S->GetRespawnDelay(1), FMath::Min(S->HeroRespawnDelay, S->MaxHeroRespawnDelay));
+		TestTrue(TEXT("Respawn grows with level"), S->GetRespawnDelay(5) > S->GetRespawnDelay(1));
+		TestTrue(TEXT("Respawn is capped"), S->MaxHeroRespawnDelay <= 0.f || S->GetRespawnDelay(1000) <= S->MaxHeroRespawnDelay);
+		TestEqual(TEXT("Below level 1 counts as 1"), S->GetRespawnDelay(0), S->GetRespawnDelay(1));
+		TestEqual(TEXT("HUD countdown"), AResourceHUD::GetRespawnText(11.2f, false), FString(TEXT("Respawning in 12 s")));
+		TestTrue(TEXT("HUD silent while alive"), AResourceHUD::GetRespawnText(5.f, true).IsEmpty());
+		TestTrue(TEXT("HUD says no respawn"), AResourceHUD::GetRespawnText(-1.f, false).Contains(TEXT("no respawn")));
+	}
+
 	TestEqual(TEXT("Clock before start"), AHeroRTSGameState::ComputeElapsed(-1.f, -1.f, 50.f), 0.f);
 	TestEqual(TEXT("Running clock"), AHeroRTSGameState::ComputeElapsed(10.f, -1.f, 70.f), 60.f);
 	TestEqual(TEXT("Clock stops at the end"), AHeroRTSGameState::ComputeElapsed(10.f, 40.f, 500.f), 30.f);

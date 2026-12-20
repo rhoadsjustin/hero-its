@@ -98,9 +98,23 @@ public:
 
 	// --- Respawn ---
 
-	/** Seconds from hero death to respawn. Flat for now: respawn cost is an open design question. */
+	/**
+	 * Seconds from hero death to respawn at hero level 1. Decided 2026-12-17: the timer grows with
+	 * hero level, so late deaths cost more (no resource cost).
+	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Respawn", meta = (ClampMin = "0"))
 	float HeroRespawnDelay = 8.f;
+
+	/** Extra seconds per hero level above 1. GUESS: 5 s, so level 5 waits 28 s. */
+	UPROPERTY(Config, EditAnywhere, Category = "Respawn", meta = (ClampMin = "0"))
+	float HeroRespawnDelayPerLevel = 5.f;
+
+	/** Cap on the respawn timer, in seconds (0 = no cap). */
+	UPROPERTY(Config, EditAnywhere, Category = "Respawn", meta = (ClampMin = "0"))
+	float MaxHeroRespawnDelay = 60.f;
+
+	/** Respawn time for a hero of HeroLevel (levels below 1 count as 1). */
+	float GetRespawnDelay(int32 HeroLevel) const;
 
 	/** How far in front of the town hall the hero reappears. */
 	UPROPERTY(Config, EditAnywhere, Category = "Respawn", meta = (ClampMin = "0"))

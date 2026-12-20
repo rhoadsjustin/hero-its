@@ -96,6 +96,19 @@ FString AResourceHUD::GetCommandHelpText() const
 	return Text;
 }
 
+FString AResourceHUD::GetRespawnText(float SecondsLeft, bool bHeroAlive)
+{
+	if (bHeroAlive)
+	{
+		return FString();
+	}
+	if (SecondsLeft < 0.f)
+	{
+		return TEXT("Your town hall has fallen: no respawn");
+	}
+	return SecondsLeft > 0.f ? FString::Printf(TEXT("Respawning in %d s"), FMath::CeilToInt(SecondsLeft)) : FString();
+}
+
 FString AResourceHUD::FormatMatchClock(float Seconds)
 {
 	const int32 Total = FMath::Max(0, FMath::FloorToInt(Seconds));
@@ -254,6 +267,18 @@ void AResourceHUD::DrawHUD()
 	}
 
 	const AHeroRTSPlayerState* PS = BoundPlayerState.Get();
+	const FString Respawn = GetRespawnText(PS->GetRespawnSecondsLeft(), PlayerOwner && PlayerOwner->GetPawn() != nullptr);
+	if (!Respawn.IsEmpty() && GS->GetWinningTeam() == INDEX_NONE)
+	{
+		float W = 0.f;
+		float H = 0.f;
+		Canvas->TextSize(GEngine->GetLargeFont(), Respawn, W, H, Scale * 1.5f, Scale * 1.5f);
+		FCanvasTextItem RespawnItem(FVector2D((Canvas->ClipX - W) * 0.5f, Canvas->ClipY * 0.4f), FText::FromString(Respawn),
+			GEngine->GetLargeFont(), FLinearColor(1.f, 0.6f, 0.5f));
+		RespawnItem.Scale = FVector2D(Scale * 1.5f, Scale * 1.5f);
+		RespawnItem.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(RespawnItem);
+	}
 	const FString Result = GetResultTitle(GS->GetWinningTeam(), PS->GetTeamId());
 	if (!Result.IsEmpty())
 	{
