@@ -1160,7 +1160,8 @@ void AHeroPlaytestBot::Snapshot()
 		{
 		case EWorkerState::Idle: ++Idle; break;
 		case EWorkerState::MovingToNode:
-		case EWorkerState::MovingToPoint: ++Moving; break;
+		case EWorkerState::MovingToPoint:
+		case EWorkerState::Repairing: ++Moving; break;
 		case EWorkerState::Gathering: ++Gathering; break;
 		case EWorkerState::Returning: ++Returning; break;
 		}

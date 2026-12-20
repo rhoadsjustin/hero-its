@@ -11,6 +11,18 @@ void AHeroRTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(AHeroRTSGameState, MatchEndServerTime);
 }
 
+bool AHeroRTSGameState::IsTownHallLost(uint8 Team) const
+{
+	for (const FHeroRTSTeamOutcome& Outcome : TeamOutcomes)
+	{
+		if (Outcome.TeamId == Team)
+		{
+			return Outcome.IsTownHallRazed();
+		}
+	}
+	return false;
+}
+
 float AHeroRTSGameState::ComputeElapsed(float Start, float End, float Now)
 {
 	if (Start < 0.f)

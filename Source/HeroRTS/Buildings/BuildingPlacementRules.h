@@ -22,7 +22,9 @@ enum class EBuildingPlaceResult : uint8
 	BadGround,
 	/** Something is in the way (another building, a unit, a tree, a rock). */
 	Blocked,
-	NotAllowed
+	NotAllowed,
+	/** Decided 2026-12-17: a razed town hall can't be rebuilt (it can be repaired while standing). */
+	TownHallLost
 };
 
 /** Tuning for placement, read from [/Script/HeroRTS.BuildingPlacementSettings] in DefaultGame.ini. */

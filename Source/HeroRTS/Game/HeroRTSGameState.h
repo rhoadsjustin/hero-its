@@ -30,6 +30,9 @@ public:
 
 	const TArray<FHeroRTSTeamOutcome>& GetTeamOutcomes() const { return TeamOutcomes; }
 
+	/** True once Team had a town hall and has none standing. It can't build another. */
+	bool IsTownHallLost(uint8 Team) const;
+
 	/** Seconds of match time so far; stops counting when the match is won. 0 before it starts. */
 	UFUNCTION(BlueprintPure, Category = "Match")
 	float GetMatchElapsedSeconds() const;

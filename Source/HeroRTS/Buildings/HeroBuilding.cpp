@@ -179,6 +179,19 @@ float AHeroBuilding::TakeDamage(float DamageAmount, const FDamageEvent& DamageEv
 	return OldHealth - Health;
 }
 
+float AHeroBuilding::Repair(float Amount)
+{
+	if (!HasAuthority() || !NeedsRepair() || Amount <= 0.f)
+	{
+		return 0.f;
+	}
+	const float Added = FMath::Min(Amount, MaxHealth - Health);
+	Health += Added;
+	ForceNetUpdate();
+	OnHealthChanged.Broadcast(this);
+	return Added;
+}
+
 void AHeroBuilding::OnRep_Health(float OldHealth)
 {
 	OnHealthChanged.Broadcast(this);

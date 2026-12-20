@@ -38,7 +38,7 @@ trained and lost, wood and stone gathered).
 | Box select (soldiers win over workers) | Left drag | - |
 | Select the whole army | Z | LB |
 | Select idle workers | X | D-pad left |
-| Order (move, attack, or gather for workers) | Right click | X |
+| Order (move, attack; workers gather, or repair a damaged building of yours) | Right click | X |
 | Place town hall / barracks / tower | 1 / 2 / 3 | D-pad up cycles |
 | Place, cancel, rotate the ghost | Left click, right click or Esc, R | A, B, RB |
 | Train a soldier at the barracks | T | Y |

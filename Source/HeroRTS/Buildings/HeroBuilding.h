@@ -60,6 +60,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Building")
 	bool IsDestroyed() const { return Health <= 0.f; }
 
+	/** Standing but below full health. A destroyed building can't be repaired. */
+	UFUNCTION(BlueprintPure, Category = "Building")
+	bool NeedsRepair() const { return !IsDestroyed() && Health < MaxHealth; }
+
+	/** Server only. Adds up to Amount health (never past full, never to a destroyed building). Returns what was added. */
+	float Repair(float Amount);
+
 	const FResourceAmount& GetCost() const { return Cost; }
 
 	/** Half size of the building's box, in cm. Placement checks use the same box. */

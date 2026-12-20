@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Economy/ResourceDropOffComponent.h"
 #include "Economy/ResourceNode.h"
+#include "Buildings/HeroBuilding.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Game/HeroRTSPlayerState.h"
@@ -166,6 +167,37 @@ void AHeroWorker::OrderMoveTo(const FVector& Location)
 	SetWorkerState(EWorkerState::MovingToPoint);
 }
 
+bool AHeroWorker::OrderRepair(AHeroBuilding* Building)
+{
+	if (!HasAuthority() || !IsValid(Building) || !Building->NeedsRepair() || Building->GetTeamId() != TeamId)
+	{
+		return false;
+	}
+	StopMoving();
+	TargetNode.Reset();
+	RepairTarget = Building;
+	// Back to gathering once the building is whole.
+	bAutoGather = true;
+	SetWorkerState(EWorkerState::Repairing);
+	return true;
+}
+
+FResourceAmount AHeroWorker::ComputeRepairCost(const FResourceAmount& BuildCost, float MaxHealth, float HealthAdded,
+	float CostShare, FVector2D& InOutCarry)
+{
+	if (MaxHealth <= 0.f || HealthAdded <= 0.f || CostShare <= 0.f)
+	{
+		return FResourceAmount();
+	}
+	const float Share = CostShare * HealthAdded / MaxHealth;
+	InOutCarry.X += BuildCost.Wood * Share;
+	InOutCarry.Y += BuildCost.Stone * Share;
+	const FResourceAmount Due(FMath::FloorToInt(InOutCarry.X), FMath::FloorToInt(InOutCarry.Y));
+	InOutCarry.X -= Due.Wood;
+	InOutCarry.Y -= Due.Stone;
+	return Due;
+}
+
 void AHeroWorker::SetSelectedVisual(bool bSelected)
 {
 	SelectionRing->SetHiddenInGame(!bSelected);
@@ -186,6 +218,43 @@ void AHeroWorker::StepGather(float DeltaSeconds)
 			MoveTowardsPoint(PointGoal);
 		}
 		break;
+
+	case EWorkerState::Repairing:
+	{
+		AHeroBuilding* Building = RepairTarget.Get();
+		if (!Building || !Building->NeedsRepair())
+		{
+			RepairTarget.Reset();
+			StopMoving();
+			SetWorkerState(EWorkerState::Idle);
+			break;
+		}
+		if (!IsInRange(Building))
+		{
+			MoveTowards(Building);
+			break;
+		}
+		StopMoving();
+		const float Wanted = FMath::Min(RepairPerSecond * DeltaSeconds, Building->GetMaxHealth() - Building->GetHealth());
+		FVector2D Carry = RepairCostCarry;
+		const FResourceAmount Due = ComputeRepairCost(Building->GetCost(), Building->GetMaxHealth(), Wanted, RepairCostShare, Carry);
+		AHeroRTSPlayerState* Player = GetOwningPlayer();
+		if (Due.Wood > 0 || Due.Stone > 0)
+		{
+			if (!Player || !Player->TrySpend(Due))
+			{
+				// Out of resources: stop and wait to be told again.
+				UE_LOG(LogHeroRTS, Verbose, TEXT("%s stops repairing %s: can't pay"), *GetName(), *Building->GetName());
+				RepairTarget.Reset();
+				bAutoGather = false;
+				SetWorkerState(EWorkerState::Idle);
+				break;
+			}
+		}
+		RepairCostCarry = Carry;
+		Building->Repair(Wanted);
+		break;
+	}
 
 	case EWorkerState::Idle:
 		// A worker parked by the player keeps its load until it is told to work again.
