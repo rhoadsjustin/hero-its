@@ -19,37 +19,19 @@ RNG = random.Random(7)
 
 
 # ---------------------------------------------------------------------------------------------
-# Palette (sRGB)
+# Palette (sRGB) and proportions come from style.py, the art style guide in numbers.
 # ---------------------------------------------------------------------------------------------
-SKIN = (0.86, 0.64, 0.50)
-STEEL = (0.66, 0.68, 0.72)
-IRON = (0.36, 0.37, 0.40)
-GOLD = (0.86, 0.66, 0.26)
-LEATHER = (0.45, 0.29, 0.17)
-LEATHER_DARK = (0.27, 0.17, 0.10)
-FUR = (0.40, 0.31, 0.22)
-CLOTH = (0.50, 0.40, 0.28)
-CLOTH_DARK = (0.30, 0.27, 0.24)
-WOOD = (0.56, 0.38, 0.22)
-WOOD_DARK = (0.33, 0.22, 0.13)
-STONE = (0.64, 0.62, 0.58)
-STONE_DARK = (0.46, 0.45, 0.43)
-PLASTER = (0.90, 0.85, 0.72)
-ROOF = (0.58, 0.27, 0.18)
-THATCH = (0.78, 0.64, 0.36)
-STRAW = (0.88, 0.76, 0.42)
-HAIR = (0.30, 0.19, 0.11)
-BEARD = (0.52, 0.29, 0.14)
-BONE = (0.92, 0.87, 0.74)
-DARK = (0.08, 0.08, 0.09)
-GLASS = (0.20, 0.24, 0.30)
-TEAM = (0.92, 0.92, 0.92)   # tinted in Unreal; lighter = brighter team colour
-TEAM_DIM = (0.62, 0.62, 0.62)
+from style import *  # noqa: E402,F401,F403
+import style  # noqa: E402
+
+# Bevel for boxes that don't pass one: style.CHARACTER_BEVEL or style.BUILDING_BEVEL.
+DEFAULT_BEVEL = style.CHARACTER_BEVEL
 
 
-def reset():
+def reset(bevel=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    global MAT_ART, MAT_TEAM, PARTS
+    global MAT_ART, MAT_TEAM, PARTS, DEFAULT_BEVEL
+    DEFAULT_BEVEL = style.CHARACTER_BEVEL if bevel is None else bevel
     MAT_ART = bpy.data.materials.new("Art")
     MAT_TEAM = bpy.data.materials.new("Team")
     PARTS = []
@@ -75,8 +57,11 @@ def _bevel(bm, amount):
     return bm
 
 
-def box(size, loc=(0, 0, 0), rot=(0, 0, 0), bevel=0.0, taper=(1.0, 1.0), matrix=None):
-    """Box of full size (x, y, z). taper scales the top face in x and y."""
+def box(size, loc=(0, 0, 0), rot=(0, 0, 0), bevel=None, taper=(1.0, 1.0), matrix=None):
+    """Box of full size (x, y, z). taper scales the top face in x and y. bevel None means
+    DEFAULT_BEVEL, kept under a fifth of the smallest side so thin boards stay clean; 0 = none."""
+    if bevel is None:
+        bevel = min(DEFAULT_BEVEL, 0.2 * min(size))
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:

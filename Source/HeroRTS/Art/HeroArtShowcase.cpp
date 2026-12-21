@@ -29,22 +29,6 @@
 
 namespace
 {
-	const FLinearColor Red(0.9f, 0.1f, 0.1f);
-
-	UStaticMeshComponent* FindMeshNamed(AActor* Actor, const TCHAR* Name)
-	{
-		TArray<UStaticMeshComponent*> Meshes;
-		Actor->GetComponents(Meshes);
-		for (UStaticMeshComponent* Mesh : Meshes)
-		{
-			if (Mesh->GetFName() == Name)
-			{
-				return Mesh;
-			}
-		}
-		return nullptr;
-	}
-
 	void Tint(AActor* Actor, const FLinearColor& Color)
 	{
 		TArray<UMeshComponent*> Meshes;
@@ -161,32 +145,21 @@ void UHeroArtShowcase::Setup()
 			continue;
 		}
 		Heroes.Add(Hero);
-		if (Index >= 1)
-		{
-			Hero->ApplyWeaponForAge(EFactionAge::Age2);
-		}
-		if (Index == 2)
-		{
-			// Age 3 has no stats yet, so put the warhammer in the hand by hand and drop the shield.
-			UStaticMeshComponent* Weapon = FindMeshNamed(Hero, TEXT("WeaponMesh"));
-			UStaticMeshComponent* Shield = FindMeshNamed(Hero, TEXT("ShieldMesh"));
-			UStaticMesh* Hammer = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Art/Weapons/SM_Warhammer.SM_Warhammer"));
-			if (Weapon && Hammer)
-			{
-				Weapon->SetStaticMesh(Hammer);
-			}
-			if (Shield)
-			{
-				Shield->SetVisibility(false);
-			}
-		}
+		// Each age's armour and weapon: Age 1 iron, Age 2 steel, Age 3 plate and the warhammer.
+		Hero->ApplyWeaponForAge(Index == 0 ? EFactionAge::Age1 : Index == 1 ? EFactionAge::Age2 : EFactionAge::Age3);
 	}
 	for (int32 Index = 0; Index < 2; ++Index)
 	{
 		AHeroUnit* Unit = World->SpawnActor<AHeroUnit>(AHeroUnit::StaticClass(), Base + FVector(0.f, 90.f + Index * 120.f, 95.f), FaceCamera, Params);
 		if (Unit)
 		{
-			Unit->SetTeamId(0);
+			// One Age 1 soldier for blue, one Age 2 soldier for red.
+			Unit->SetTeamId(Index == 0 ? 0 : 1);
+			if (UHeroCharacterArtComponent* Art = Unit->FindComponentByClass<UHeroCharacterArtComponent>())
+			{
+				Art->bFollowOwnerAge = false;
+				Art->SetAge(Index == 0 ? EFactionAge::Age1 : EFactionAge::Age2);
+			}
 			Soldiers.Add(Unit);
 		}
 	}
@@ -212,12 +185,12 @@ void UHeroArtShowcase::Setup()
 		}
 		if (Barracks)
 		{
-			Tint(Barracks, Red);
+			Tint(Barracks, UHeroCharacterArtComponent::TeamColor(1));
 		}
 	});
 	At(1.5f, [this]() { Shot(TEXT("01_lineup"), FVector(-760.f, 0.f, 190.f), FVector(0.f, 0.f, 110.f), 50.f); });
-	At(2.5f, [this]() { Shot(TEXT("02_warlord_age1"), FVector(-300.f, -230.f, 175.f), FVector(0.f, -330.f, 120.f), 40.f); });
-	At(3.5f, [this]() { Shot(TEXT("03_warlord_age2_age3"), FVector(-330.f, -30.f, 175.f), FVector(0.f, -120.f, 120.f), 45.f); });
+	At(2.5f, [this]() { Shot(TEXT("02_warlord_age1"), FVector(-380.f, -230.f, 215.f), FVector(0.f, -330.f, 160.f), 40.f); });
+	At(3.5f, [this]() { Shot(TEXT("03_warlord_age2_age3"), FVector(-430.f, -40.f, 215.f), FVector(0.f, -120.f, 155.f), 45.f); });
 	At(4.4f, [this]()
 	{
 		auto Play = [](AActor* Actor, EHeroArtAction Action)
@@ -244,16 +217,21 @@ void UHeroArtShowcase::Setup()
 	At(6.3f, [this]() { Shot(TEXT("05_walk"), FVector(-700.f, 300.f, 150.f), FVector(0.f, 500.f, 90.f), 45.f); });
 	At(7.5f, [this]() { Shot(TEXT("06_buildings"), FVector(-1500.f, -2600.f, 900.f), FVector(1600.f, 150.f, 300.f), 55.f); });
 	At(8.5f, [this]() { Shot(TEXT("07_command_view"), FVector(-1500.f, -300.f, 2600.f), FVector(900.f, 0.f, 0.f), 60.f); });
-	At(9.5f, [this]()
+	// The style guide's readability checks: the default command camera (22 m out, 60 degrees down,
+	// 55 degree FOV) and the zoomed-out one (50 m), aimed at the line-up. A second apart, so the
+	// first capture lands before the camera moves.
+	At(8.9f, [this]() { Shot(TEXT("10_command_22m"), FVector(-1100.f, 0.f, 110.f + 1905.f), FVector(0.f, 0.f, 110.f), 55.f); });
+	At(9.9f, [this]() { Shot(TEXT("11_command_50m"), FVector(-2500.f, 0.f, 110.f + 4330.f), FVector(0.f, 0.f, 110.f), 55.f); });
+	At(10.7f, [this]()
 	{
 		if (Soldiers.IsValidIndex(1))
 		{
 			Soldiers[1]->TakeDamage(100000.f, FDamageEvent(), nullptr, nullptr);
 		}
 	});
-	At(10.4f, [this]() { Shot(TEXT("08_fallen_soldier"), FVector(-650.f, 450.f, 320.f), FVector(-150.f, 900.f, 40.f), 50.f); });
-	At(12.0f, [this]() { Shot(TEXT("09_worker_gathering"), FVector(250.f, -250.f, 260.f), FVector(700.f, -700.f, 80.f), 55.f); });
-	At(13.5f, []()
+	At(11.6f, [this]() { Shot(TEXT("08_fallen_soldier"), FVector(-650.f, 450.f, 320.f), FVector(-150.f, 900.f, 40.f), 50.f); });
+	At(13.0f, [this]() { Shot(TEXT("09_worker_gathering"), FVector(250.f, -250.f, 260.f), FVector(700.f, -700.f, 80.f), 55.f); });
+	At(14.5f, []()
 	{
 		UE_LOG(LogHeroRTS, Display, TEXT("ARTSHOW| done"));
 		FPlatformMisc::RequestExit(false);

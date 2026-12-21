@@ -26,14 +26,16 @@ def timber_wall(x0, x1, y, z0, z1, axis='X', posts=4, face=1):
         part(box(size, loc=(px, py, z)), WOOD_DARK)
 
 
-def gable_roof(length, width, z0, rise, overhang=0.4, color=ROOF, thick=0.18):
-    """Ridge along X. Two sloped slabs plus triangular gable ends."""
+def gable_roof(length, width, z0, rise, overhang=0.4, color=SHINGLE, thick=0.18, ridge_team=False):
+    """Ridge along X. Two sloped slabs plus triangular gable ends. ridge_team adds a team strip."""
     half = width / 2 + overhang
     ang = math.degrees(math.atan2(rise, half))
     slope = math.hypot(half, rise)
     for s in (1, -1):
         part(box((length + overhang * 2, slope, thick), loc=(0, s * half / 2, z0 + rise / 2 + thick / 2), rot=(-s * ang, 0, 0)), color)
     part(box((length + overhang * 2 + 0.1, 0.25, 0.25), loc=(0, 0, z0 + rise + 0.12)), WOOD_DARK)
+    if ridge_team:
+        part(box((length + overhang * 2 + 0.14, 0.28, 0.08), loc=(0, 0, z0 + rise + 0.27), bevel=0.02), TEAM, team=True)
 
 
 def gable_ends(length, width, z0, rise, color=PLASTER):
@@ -78,10 +80,10 @@ def town_hall():
     timber_wall(-4.0, 4.0, 3.8, 0.6, 3.8, axis='X', posts=4, face=1)
     timber_wall(-3.8, 3.8, 4.0, 0.6, 3.8, axis='Y', posts=4, face=1)
     timber_wall(-3.8, 3.8, -4.0, 0.6, 3.8, axis='Y', posts=4, face=-1)
-    # Front door, banners, windows.
-    part(box((0.3, 2.2, 2.4), loc=(4.12, 0, 0.6 + 1.2)), WOOD_DARK)
-    part(box((0.3, 1.7, 2.1), loc=(4.18, 0, 0.6 + 1.05)), WOOD)
-    part(box((0.32, 0.08, 2.1), loc=(4.2, 0, 0.6 + 1.05)), WOOD_DARK)
+    # Front door (2.7 m: 1.5x a soldier), banners, windows.
+    part(box((0.3, 2.4, 3.0), loc=(4.12, 0, 0.6 + 1.5)), WOOD_DARK)
+    part(box((0.3, 1.9, 2.7), loc=(4.18, 0, 0.6 + 1.35)), WOOD)
+    part(box((0.32, 0.08, 2.7), loc=(4.2, 0, 0.6 + 1.35)), WOOD_DARK)
     for s in (1, -1):
         banner(4.2, s * 2.0, 2.4, facing=1)
         window(-1.8, s * 3.9, 2.4, axis='X')
@@ -89,14 +91,14 @@ def town_hall():
         window(-4.1, s * 1.8, 2.4, axis='Y')
     # Roof and gables.
     gable_ends(8.0, 7.6, 3.8, 2.4)
-    gable_roof(8.0, 7.6, 3.8, 2.4, overhang=0.5)
+    gable_roof(8.0, 7.6, 3.8, 2.4, overhang=0.5, ridge_team=True)
     # Bell tower on the ridge.
     part(box((1.8, 1.8, 2.0), loc=(0, 0, 6.0 + 1.0)), WOOD)
     for sx in (1, -1):
         for sy in (1, -1):
             part(box((0.2, 0.2, 2.0), loc=(sx * 0.85, sy * 0.85, 7.0)), WOOD_DARK)
     part(box((0.15, 1.2, 1.0), loc=(0.85, 0, 7.2)), DARK)
-    part(cyl(1.55, 1.3, loc=(0, 0, 8.65), r2=0.0, segs=4, rot=(0, 0, 45)), ROOF)
+    part(cyl(1.55, 1.3, loc=(0, 0, 8.65), r2=0.0, segs=4, rot=(0, 0, 45)), SHINGLE)
     flag(0, 0, 9.2, pole=1.4)
     # Chimney.
     part(box((0.8, 0.8, 2.6), loc=(-2.6, 2.4, 5.5)), STONE)
@@ -119,8 +121,8 @@ def barracks():
     gable_ends(7.4, 4.6, 3.0, 1.7, color=WOOD)
     gable_roof(7.4, 4.6, 3.0, 1.7, overhang=0.4, color=THATCH, thick=0.3)
     # Front: big doorway, shields with the team colour, a team band under the gable.
-    part(box((0.3, 2.0, 2.4), loc=(3.75, 0, 1.2)), WOOD_DARK)
-    part(box((0.2, 1.6, 2.2), loc=(3.82, 0, 1.1)), DARK)
+    part(box((0.3, 2.2, 2.9), loc=(3.75, 0, 1.45)), WOOD_DARK)
+    part(box((0.2, 1.8, 2.7), loc=(3.82, 0, 1.35)), DARK)
     for s in (1, -1):
         part(cyl(0.36, 0.08, loc=(3.85, s * 1.65, 2.3), rot=(0, 90, 0), segs=12), TEAM, team=True)
         part(cyl(0.1, 0.1, loc=(3.88, s * 1.65, 2.3), rot=(0, 90, 0), segs=8), IRON, metal=True)
@@ -143,10 +145,11 @@ def barracks():
 def tower():
     part(box((3.0, 3.0, 0.4), loc=(0, 0, 0.2), bevel=0.05), STONE_DARK)
     part(cyl(1.32, 5.6, loc=(0, 0, 0.4 + 2.8), r2=1.12, segs=10), STONE)
-    for z in (1.6, 3.4):
+    for z in (2.9, 4.8):
         part(cyl(1.32 - (z - 0.4) / 5.6 * 0.2 + 0.04, 0.15, loc=(0, 0, z), segs=10), STONE_DARK)
     # Door and arrow slits.
-    part(box((0.3, 0.9, 1.5), loc=(1.25, 0, 0.4 + 0.75)), WOOD_DARK)
+    part(box((0.3, 1.0, 2.2), loc=(1.25, 0, 0.4 + 1.1)), WOOD_DARK)
+    part(cyl(1.17, 0.3, loc=(0, 0, 5.55), segs=10), TEAM, team=True)
     for ang in (0, 90, 180, 270):
         a = math.radians(ang + 45)
         part(box((0.2, 0.12, 0.6), loc=(math.cos(a) * 1.18, math.sin(a) * 1.18, 4.2), rot=(0, 0, ang + 45)), DARK, jitter=0)
@@ -160,5 +163,5 @@ def tower():
     for i in range(4):
         a = math.radians(45 + 90 * i)
         part(cyl(0.08, 1.0, loc=(math.cos(a) * 0.9, math.sin(a) * 0.9, 7.0), segs=6), WOOD_DARK)
-    part(cyl(1.45, 1.5, loc=(0, 0, 8.25), r2=0.0, segs=10), ROOF)
+    part(cyl(1.45, 1.5, loc=(0, 0, 8.25), r2=0.0, segs=10), SHINGLE)
     flag(0, 0, 8.9, pole=1.3)
