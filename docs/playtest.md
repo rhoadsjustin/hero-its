@@ -23,12 +23,16 @@ exists when `-HeroPlaytest` is on the command line, and is compiled out of shipp
    hero level 2), and fights raiders that come near the base.
 5. Watches the enemy's first attack wave hit the base and the tower and army deal with it.
 6. Kills its own hero once and checks the respawn at the town hall.
-7. Buys Age 2 with U, then attacks: the army clears the enemy's defenders, then the enemy town hall;
+7. Walks to the nearest gear chest, kills its guards and picks the gear up (`GearStart`, `GearTaken`).
+8. Buys Age 2 with U, then attacks: the army clears the enemy's defenders, then the enemy town hall;
    War Cry (F), Shield Bash (Q) on the enemy hero, until the game declares a winner.
 
 Real key presses go through `APlayerController::InputKey` (Tab, T, V, U, left click, Q, F). Placing
 buildings and ordering units call the functions a click ends in, because there is no cursor without a
 display.
+
+With `-HeroPlaytestGearFirst` on the command line it goes for the chest as soon as the town hall stands,
+for short runs that only look at gear.
 
 ## Scaffolding
 
@@ -63,6 +67,7 @@ step at a time, and logs `NETCHECK|STEP|<name>|PASS` or `FAIL`:
 6. TrainWorker: V queues a worker at that town hall and the worker shows up.
 7. MoveHero: holding W moves the hero (server-authoritative movement).
 8. PauseRefused: P does not pause a two-player match.
+9. Gear: a piece of gear given on the host replicates to the client with its effect, and the map's chests are visible.
 
 The host logs `NETCHECK|HOST` lines (players, teams, the client's town hall). The script exits 0 only
 if the client's `NETCHECK|RESULT` is `PASS`. Logs: `/tmp/herorts-net-host.log`, `/tmp/herorts-net-client.log`.

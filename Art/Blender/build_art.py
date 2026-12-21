@@ -17,6 +17,7 @@ from mathutils import Vector  # noqa: E402
 import artlib as A  # noqa: E402
 import buildings as B  # noqa: E402
 import characters as C  # noqa: E402
+import gear as G  # noqa: E402
 import style  # noqa: E402
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -45,6 +46,7 @@ STATIC = {
     'SM_TownHall': B.town_hall,
     'SM_Barracks': B.barracks,
     'SM_Tower': B.tower,
+    **G.STATIC,
 }
 
 
@@ -159,12 +161,13 @@ def build_static(name, fn):
     print('built', name)
 
 
-only = os.environ.get('ART_ONLY')
+# ART_ONLY: comma-separated parts of asset names; only matching assets are built.
+only = [n for n in os.environ.get('ART_ONLY', '').split(',') if n]
 for n, (base, anims) in CHARACTERS.items():
-    if not only or only in n:
+    if not only or any(o in n for o in only):
         build_character(n, base, anims)
 for n, fn in STATIC.items():
-    if not only or only in n:
+    if not only or any(o in n for o in only):
         build_static(n, fn)
 if OVER_BUDGET:
     print('ART BUILD FAILED: over the triangle budget in style.py:', ', '.join(OVER_BUDGET))

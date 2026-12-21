@@ -8,6 +8,7 @@
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/PlayerController.h"
+#include "Gear/GearHud.h"
 #include "Progression/HeroProgressionComponent.h"
 #include "Progression/HeroRTSProgressionSettings.h"
 #include "Player/HeroPlayerController.h"
@@ -246,6 +247,8 @@ void AResourceHUD::DrawHUD()
 		HelpItem.EnableShadow(FLinearColor::Black);
 		Canvas->DrawItem(HelpItem);
 	}
+
+	FGearHud::Draw(Canvas, PlayerOwner);
 
 	// Match clock (top right), then the end-of-match or pause panel over everything.
 	const AHeroRTSGameState* GS = GetWorld() ? GetWorld()->GetGameState<AHeroRTSGameState>() : nullptr;

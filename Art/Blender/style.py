@@ -98,6 +98,8 @@ BUDGETS = {
     'SM_TownHall': 9000,
     'SM_Barracks': 6000,
     'SM_Tower': 3500,
+    'SM_GearChest': 1500,
+    'SM_GearChestOpen': 1500,
 }
 WEAPON_BUDGET = 800
 

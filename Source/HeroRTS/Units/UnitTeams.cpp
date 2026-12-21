@@ -4,6 +4,8 @@
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GenericTeamAgentInterface.h"
+#include "Hero/HeroCharacter.h"
+#include "Units/HeroUnit.h"
 
 namespace HeroRTSTeams
 {
@@ -65,6 +67,24 @@ namespace HeroRTSTeams
 	bool AreEnemies(uint8 TeamA, uint8 TeamB)
 	{
 		return TeamA != NoTeam && TeamB != NoTeam && TeamA != TeamB;
+	}
+
+	static bool IsPlayersFighter(const AActor* Actor)
+	{
+		const AHeroUnit* Unit = Cast<AHeroUnit>(Actor);
+		return Unit ? Unit->GetOwningPlayer() != nullptr : Actor && Actor->IsA<AHeroCharacter>();
+	}
+
+	bool MayAutoAttack(const AActor* Attacker, const AActor* Target)
+	{
+		const uint8 AttackerTeam = GetTeamOf(Attacker);
+		const uint8 TargetTeam = GetTeamOf(Target);
+		if (!AreEnemies(AttackerTeam, TargetTeam))
+		{
+			return false;
+		}
+		return (AttackerTeam != Neutral || IsPlayersFighter(Target))
+			&& (TargetTeam != Neutral || IsPlayersFighter(Attacker));
 	}
 
 	bool CanAttack(uint8 UnitTeam, const AActor* Target)

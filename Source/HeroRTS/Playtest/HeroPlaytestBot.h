@@ -175,6 +175,18 @@ protected:
 	int32 AgeKeyFailures = 0;
 	FResourceAmount AgeCostBefore;
 	float RaidStartTime = -1.f;
+
+	// --- Gear chests ---
+	/** Goes for the nearest chest between the respawn test and the assault. Null when there is none to take. */
+	AActor* PickGearGoal();
+	void ThinkGear();
+	UPROPERTY(Transient) TObjectPtr<class AGearCache> GearChest;
+	int32 GearHeld = 0;
+	float GearStartTime = -1.f;
+	bool bGearDone = false;
+	bool bGearOpenSeen = false;
+	/** -HeroPlaytestGearFirst: go for a chest as soon as the town hall stands (short gear-only runs). */
+	bool bGearFirst = false;
 };
 
 /** Spawns the playtest bot when the game starts with -HeroPlaytest. */

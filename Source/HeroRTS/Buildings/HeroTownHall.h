@@ -94,6 +94,10 @@ protected:
 	UPROPERTY(Replicated)
 	float CurrentWorkerStartTime = -1.f;
 
+	/** How long the worker in training takes: WorkerTrainSeconds, less with a Muster Horn. */
+	UPROPERTY(Replicated)
+	float CurrentWorkerTrainSeconds = 0.f;
+
 	FTimerHandle WorkerTimer;
 
 	/** Workers of this team deliver wood and stone here (Economy/). */

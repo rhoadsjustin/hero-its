@@ -17,6 +17,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Gear/HeroGear.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -246,13 +247,39 @@ void AHeroCharacter::BindToPlayerState(AHeroRTSPlayerState* InPlayerState)
 	{
 		Old->OnFactionAgeChanged.Remove(AgeChangedHandle);
 		AgeChangedHandle.Reset();
+		Old->OnGearChanged.Remove(GearChangedHandle);
+		GearChangedHandle.Reset();
 	}
 	BoundPlayerState = InPlayerState;
 	if (InPlayerState)
 	{
 		AgeChangedHandle = InPlayerState->OnFactionAgeChanged.AddUObject(this, &AHeroCharacter::HandleFactionAgeChanged);
+		GearChangedHandle = InPlayerState->OnGearChanged.AddUObject(this, &AHeroCharacter::HandleGearChanged);
 		ApplyWeaponForAge(InPlayerState->GetFactionAge());
+		UpdateMaxHealth(); // a respawned hero keeps its gear
 	}
+}
+
+void AHeroCharacter::HandleGearChanged(AHeroRTSPlayerState* InPlayerState, EHeroGear Added)
+{
+	UpdateMaxHealth();
+}
+
+void AHeroCharacter::UpdateMaxHealth()
+{
+	if (!HasAuthority() || !AbilitySystem || !bAbilitiesGranted || bIsDead)
+	{
+		return;
+	}
+	const float NewMax = UWarlordCombatSettings::Get().MaxHealth + HeroGear::GetBonusHealth(BoundPlayerState.Get());
+	const float Gained = NewMax - GetMaxHealth();
+	if (FMath::IsNearlyZero(Gained))
+	{
+		return;
+	}
+	const float NewHealth = FMath::Clamp(GetHealth() + FMath::Max(0.f, Gained), 1.f, NewMax);
+	AbilitySystem->SetNumericAttributeBase(UWarlordAttributeSet::GetMaxHealthAttribute(), NewMax);
+	AbilitySystem->SetNumericAttributeBase(UWarlordAttributeSet::GetHealthAttribute(), NewHealth);
 }
 
 void AHeroCharacter::HandleFactionAgeChanged(AHeroRTSPlayerState* InPlayerState)

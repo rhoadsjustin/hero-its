@@ -5,6 +5,8 @@
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Gear/GearCache.h"
+#include "Gear/GearGuard.h"
 #include "Hero/HeroCharacter.h"
 #include "HeroRTS.h"
 #include "Player/HeroPlayerController.h"
@@ -64,6 +66,7 @@ void AHeroRTSGameMode::StartPlay()
 	}
 	SpawnResourceNodesIfMissing();
 	SpawnStandInsIfMissing();
+	SpawnGear();
 }
 
 void AHeroRTSGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
@@ -261,6 +264,10 @@ int32 AHeroRTSGameMode::GetXPForKill(const AActor* Victim) const
 	if (Victim->IsA<ATargetDummy>())
 	{
 		return Settings->XPForTargetDummy;
+	}
+	if (Victim->IsA<AGearGuard>())
+	{
+		return UHeroGearSettings::Get().XPForGuard;
 	}
 	// GUESS: anything else that moves is a unit; anything that does not is a building.
 	return Victim->IsA<APawn>() ? Settings->XPForUnit : Settings->XPForBuilding;
@@ -598,6 +605,22 @@ void AHeroRTSGameMode::SpawnResourceNodesIfMissing()
 	const FResourceAmount Total = SpawnResourceNodesAround(Origin, Forward);
 	UE_LOG(LogHeroRTS, Log, TEXT("Map has no resource nodes: laid out %d holding %d wood and %d stone"),
 		Settings->StartingResourceNodes.Num(), Total.Wood, Total.Stone);
+}
+
+void AHeroRTSGameMode::SpawnGear()
+{
+	FVector Origin = FVector::ZeroVector;
+	if (TActorIterator<APlayerStart> Start(GetWorld()); Start)
+	{
+		Origin = Start->GetActorLocation();
+	}
+	FVector Forward = GetDefault<UHeroRTSProgressionSettings>()->EnemyBaseOffset.GetSafeNormal2D();
+	if (Forward.IsNearlyZero())
+	{
+		Forward = FVector::ForwardVector;
+	}
+	FRandomStream Random(FMath::Rand());
+	AGearCache::SpawnAll(GetWorld(), Origin, Forward, Random);
 }
 
 FResourceAmount AHeroRTSGameMode::SpawnResourceNodesAround(const FVector& Origin, const FVector& Forward)
