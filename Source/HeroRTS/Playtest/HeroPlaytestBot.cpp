@@ -38,6 +38,7 @@
 #include "Progression/HeroRTSProgressionSettings.h"
 #include "Progression/ProgressionStandIns.h"
 #include "Units/ArmyCommandComponent.h"
+#include "Player/CommandViewCamera.h"
 #include "Units/ArmySubsystem.h"
 #include "Units/HeroUnit.h"
 #include "UObject/ConstructorHelpers.h"
@@ -187,7 +188,8 @@ void AHeroPlaytestBot::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("HeroPlaytestMaxSeconds="), MaxMatchSeconds);
 	bShots = FParse::Param(FCommandLine::Get(), TEXT("HeroPlaytestShots"));
 	FParse::Value(FCommandLine::Get(), TEXT("HeroPlaytestShotEvery="), ShotEvery);
-	Event(TEXT("BotStarted"), FString::Printf(TEXT("max_seconds=%.0f"), MaxMatchSeconds));
+	bGamepad = FParse::Param(FCommandLine::Get(), TEXT("HeroPlaytestGamepad"));
+	Event(TEXT("BotStarted"), FString::Printf(TEXT("max_seconds=%.0f input=%s"), MaxMatchSeconds, bGamepad ? TEXT("gamepad") : TEXT("keyboard_mouse")));
 }
 
 float AHeroPlaytestBot::Now() const
@@ -305,6 +307,7 @@ void AHeroPlaytestBot::Tick(float DeltaSeconds)
 	}
 
 	PumpKeys();
+	PumpStick();
 	TickPauseCheck();
 	if (PC->IsPaused())
 	{
@@ -451,7 +454,298 @@ void AHeroPlaytestBot::EnsureGround()
 
 void AHeroPlaytestBot::PressKey(const FKey& Key)
 {
-	QueuedKeys.Add(Key);
+	const FKey Sent = PadFor(Key);
+	PadButtonPresses += Sent.IsGamepadKey() && !Key.IsGamepadKey() ? 1 : 0;
+	QueuedKeys.Add(Sent);
+}
+
+FKey AHeroPlaytestBot::PadFor(const FKey& Key) const
+{
+	if (!bGamepad || Key.IsGamepadKey())
+	{
+		return Key;
+	}
+	// The Xbox layout in docs/controls.md.
+	if (Key == EKeys::Tab)  { return EKeys::Gamepad_Special_Left; }  // View: toggle view
+	if (Key == EKeys::P)    { return EKeys::Gamepad_Special_Right; } // Menu: pause
+	if (Key == EKeys::V)    { return EKeys::Gamepad_DPad_Down; }     // train worker
+	if (Key == EKeys::T)    { return EKeys::Gamepad_FaceButton_Top; } // Y: train soldier
+	if (Key == EKeys::U)    { return EKeys::Gamepad_DPad_Right; }    // next age
+	if (Key == EKeys::F)    { return EKeys::Gamepad_FaceButton_Top; } // Y: War Cry
+	if (Key == EKeys::Q)    { return EKeys::Gamepad_RightShoulder; } // RB: Shield Bash
+	if (Key == EKeys::LeftMouseButton)
+	{
+		// Third person: X swings. Command view: A selects.
+		return PC && PC->IsInCommandView() ? EKeys::Gamepad_FaceButton_Bottom : EKeys::Gamepad_FaceButton_Left;
+	}
+	UE_LOG(LogHeroRTS, Warning, TEXT("PLAYTEST|EVENT|%.1f|BUG|no pad button for key %s"), Now(), *Key.ToString());
+	return Key;
+}
+
+void AHeroPlaytestBot::SetPadPanTarget(const FVector& Target, float Tolerance)
+{
+	PadPanTarget = Target;
+	PadPanTolerance = Tolerance;
+	bPadPanning = true;
+	bPadArrived = false;
+}
+
+void AHeroPlaytestBot::PumpStick()
+{
+	if (!bGamepad || !PC)
+	{
+		return;
+	}
+	PadStick = FVector2D::ZeroVector;
+	if (bPadPanning && PC->IsInCommandView() && PC->GetCommandCamera())
+	{
+		FHitResult Hit;
+		if (PC->GetCommandCursorHit(Hit))
+		{
+			FVector Delta = PadPanTarget - Hit.ImpactPoint;
+			Delta.Z = 0.f;
+			const float Dist = Delta.Size();
+			bPadArrived = Dist <= PadPanTolerance;
+			if (!bPadArrived)
+			{
+				// Push the stick toward the target, gently when close (the camera lags a little).
+				const FRotationMatrix Yaw(FRotator(0.f, PC->GetCommandCamera()->GetActorRotation().Yaw, 0.f));
+				const FVector Forward = Yaw.GetUnitAxis(EAxis::X);
+				const FVector Right = Yaw.GetUnitAxis(EAxis::Y);
+				const FVector2D Dir(FVector::DotProduct(Delta, Right) / Dist, FVector::DotProduct(Delta, Forward) / Dist);
+				PadStick = Dir * FMath::Clamp(Dist / 2500.f, 0.3f, 1.f);
+			}
+		}
+	}
+	const bool bNonZero = !PadStick.IsNearlyZero();
+	if (bNonZero || bPadStickNonZero)
+	{
+		FInputKeyEventArgs X = FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_LeftX, IE_Axis, PadStick.X);
+		FInputKeyEventArgs Y = FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_LeftY, IE_Axis, PadStick.Y);
+		PC->InputKey(X);
+		PC->InputKey(Y);
+	}
+	bPadStickNonZero = bNonZero;
+}
+
+void AHeroPlaytestBot::ResetPadJob()
+{
+	PadJob = FPadJob();
+	bPadPanning = false;
+	bPadArrived = false;
+}
+
+bool AHeroPlaytestBot::TryPlaceWithPad(int32 Index, const TCHAR* Name, const FVector& Preferred)
+{
+	UWorld* World = GetWorld();
+	UClass* Class = Placement->GetBuildableClass(Index).Get();
+	if (!Class)
+	{
+		return false;
+	}
+	if (PadJob.Phase == EPadPhase::None)
+	{
+		// Pick the first spot near the preferred one that the rules accept (what a player sees as a
+		// green ghost), then drive the reticle there with the left stick.
+		bool bFound = false;
+		for (int32 Ring = 0; Ring < 8 && !bFound; ++Ring)
+		{
+			const int32 Steps = Ring == 0 ? 1 : Ring * 8;
+			for (int32 i = 0; i < Steps && !bFound; ++i)
+			{
+				const float Angle = (2.f * PI * i) / Steps;
+				const FVector At = Preferred + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * Ring * 300.f;
+				const bool bBad = PadBadSpots.ContainsByPredicate([&At](const FVector& B) { return FVector::Dist2D(B, At) < 150.f; });
+				if (!bBad && HeroBuildingPlacement::CanPlace(World, PS, Class, At, 0.f, nullptr) == EBuildingPlaceResult::Ok)
+				{
+					PadJob.Target = At;
+					bFound = true;
+				}
+			}
+		}
+		if (!bFound)
+		{
+			Event(TEXT("BUG"), FString::Printf(TEXT("pad: no green spot for %s near %s"), Name, *Preferred.ToCompactString()));
+			bPadPlaceGaveUp = true;
+			return false;
+		}
+		PadJob.Phase = EPadPhase::Pan;
+		PadJob.Index = Index;
+		PadJob.Name = Name;
+		PadJob.Started = PadJob.PhaseStart = Now();
+		PadJob.CountBefore = CountMine(Class);
+		SetPadPanTarget(PadJob.Target, 100.f);
+	}
+	if (PadJob.Index != Index || PadJob.Phase == EPadPhase::OrderSelect || PadJob.Phase == EPadPhase::OrderPan || PadJob.Phase == EPadPhase::OrderCheck)
+	{
+		return false; // Busy with something else.
+	}
+	if (LastPadPlaceStep == Now())
+	{
+		return false; // Already stepped this think (ThinkEconomy drives a running job first).
+	}
+	LastPadPlaceStep = Now();
+	if (PadJob.Phase != EPadPhase::Verify && Now() - PadJob.Started > 30.f)
+	{
+		Event(TEXT("BUG"), FString::Printf(TEXT("pad: placing %s took over 30 s (phase %d), giving up on that spot"), Name, (int32)PadJob.Phase));
+		PadBadSpots.Add(PadJob.Target);
+		ResetPadJob();
+		return false;
+	}
+
+	switch (PadJob.Phase)
+	{
+	case EPadPhase::Pan:
+		if (bPadArrived)
+		{
+			bPadPanning = false;
+			PadJob.Phase = EPadPhase::Open;
+			PadJob.PhaseStart = Now();
+		}
+		break;
+	case EPadPhase::Open:
+		// D-pad up cycles the ghost through the buildable list until it shows the one we want.
+		if (Placement->GetPlacingIndex() == Index)
+		{
+			PadJob.Phase = EPadPhase::Confirm;
+			PadJob.PhaseStart = Now();
+		}
+		else if (QueuedKeys.Num() == 0 && HeldKeys.Num() == 0)
+		{
+			PressKey(EKeys::Gamepad_DPad_Up);
+		}
+		break;
+	case EPadPhase::Confirm:
+		if (Placement->GetPreviewResult() == EBuildingPlaceResult::Ok && QueuedKeys.Num() == 0)
+		{
+			PressKey(EKeys::Gamepad_FaceButton_Bottom); // A: place
+			PadJob.Phase = EPadPhase::Verify;
+			PadJob.PhaseStart = Now();
+		}
+		else if (Now() - PadJob.PhaseStart > 1.f)
+		{
+			Event(TEXT("PadPlaceRetry"), FString::Printf(TEXT("%s ghost not green at %s (%s), B and try another spot"), Name,
+				*PadJob.Target.ToCompactString(), HeroBuildingPlacement::ResultToString(Placement->GetPreviewResult())));
+			PressKey(EKeys::Gamepad_FaceButton_Right); // B: cancel
+			PadBadSpots.Add(PadJob.Target);
+			ResetPadJob();
+		}
+		break;
+	case EPadPhase::Verify:
+		if (CountMine(Class) > PadJob.CountBefore)
+		{
+			AHeroBuilding* Built = nullptr;
+			for (TActorIterator<AHeroBuilding> It(World); It; ++It)
+			{
+				if (It->IsA(Class) && It->GetOwningPlayer() == PS && (!Built || FVector::Dist2D(It->GetActorLocation(), PadJob.Target) < FVector::Dist2D(Built->GetActorLocation(), PadJob.Target)))
+				{
+					Built = *It;
+				}
+			}
+			++PadPlacements;
+			if (Built)
+			{
+				Event(TEXT("Built"), FString::Printf(TEXT("%s at %s hp=%.0f with the pad (reticle %.0f cm off) | now %s"), Name,
+					*Built->GetActorLocation().ToCompactString(), Built->GetMaxHealth(), FVector::Dist2D(Built->GetActorLocation(), PadJob.Target),
+					*Res(PS->GetResources())));
+				UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|ENT|%s|%.0f|%.0f|%.0f|mine"), Name,
+					Built->GetActorLocation().X, Built->GetActorLocation().Y, Built->GetActorLocation().Z);
+				if (AHeroTownHall* TH = Cast<AHeroTownHall>(Built)) { MyTownHall = TH; }
+				if (AHeroBarracks* B = Cast<AHeroBarracks>(Built)) { MyBarracks = B; }
+			}
+			Milestones.Add(Name, Now());
+			ResetPadJob();
+			return true;
+		}
+		if (Now() - PadJob.PhaseStart > 3.f)
+		{
+			Event(TEXT("PadPlaceRetry"), FString::Printf(TEXT("%s: A pressed but nothing was built (%s)"), Name,
+				HeroBuildingPlacement::ResultToString(Placement->GetPreviewResult())));
+			PadBadSpots.Add(PadJob.Target);
+			if (Placement->IsPlacing()) { PressKey(EKeys::Gamepad_FaceButton_Right); }
+			ResetPadJob();
+		}
+		break;
+	default:
+		break;
+	}
+	return false;
+}
+
+void AHeroPlaytestBot::ThinkPadOrder()
+{
+	UArmySubsystem* Army = GetWorld()->GetSubsystem<UArmySubsystem>();
+	const bool bOrderPhase = PadJob.Phase == EPadPhase::OrderSelect || PadJob.Phase == EPadPhase::OrderPan || PadJob.Phase == EPadPhase::OrderCheck;
+	if (!PendingArmyGoal || !Army || !IsAlive(PendingArmyGoal))
+	{
+		if (bOrderPhase) { ResetPadJob(); }
+		PendingArmyGoal = nullptr;
+		return;
+	}
+	if (!PC->IsInCommandView())
+	{
+		return;
+	}
+	if (PadJob.Phase == EPadPhase::None)
+	{
+		PadJob.Phase = EPadPhase::OrderSelect;
+		PadJob.Started = PadJob.PhaseStart = Now();
+	}
+	else if (!bOrderPhase)
+	{
+		return; // A building is being placed; the order waits.
+	}
+	if (Now() - PadJob.Started > 25.f)
+	{
+		Event(TEXT("BUG"), FString::Printf(TEXT("pad: army order on %s took over 25 s (phase %d)"), *PendingArmyGoal->GetClass()->GetName(), (int32)PadJob.Phase));
+		PendingArmyGoal = nullptr;
+		ResetPadJob();
+		return;
+	}
+	switch (PadJob.Phase)
+	{
+	case EPadPhase::OrderSelect:
+		if (QueuedKeys.Num() == 0 && HeldKeys.Num() == 0)
+		{
+			PressKey(EKeys::Gamepad_LeftShoulder); // LB: whole army
+			PadJob.Phase = EPadPhase::OrderPan;
+			PadJob.PhaseStart = Now();
+			SetPadPanTarget(PendingArmyGoal->GetActorLocation(), 150.f);
+		}
+		break;
+	case EPadPhase::OrderPan:
+	{
+		FHitResult Hit;
+		const bool bOnGoal = PC->GetCommandCursorHit(Hit) && Hit.GetActor() == PendingArmyGoal;
+		if ((bOnGoal || bPadArrived) && QueuedKeys.Num() == 0)
+		{
+			bPadPanning = false;
+			PressKey(EKeys::Gamepad_FaceButton_Left); // X: order
+			PadJob.Phase = EPadPhase::OrderCheck;
+			PadJob.PhaseStart = Now();
+			PadJob.Name = bOnGoal ? TEXT("on target") : TEXT("reticle NOT on target");
+		}
+		break;
+	}
+	case EPadPhase::OrderCheck:
+		if (Now() - PadJob.PhaseStart > 0.5f)
+		{
+			const TArray<AHeroUnit*> Units = Army->GetUnitsOf(PS);
+			int32 Attacking = 0;
+			for (const AHeroUnit* Unit : Units)
+			{
+				Attacking += (Unit->GetOrder().Type == EHeroUnitOrderType::Attack && Unit->GetOrder().Target.Get() == PendingArmyGoal) ? 1 : 0;
+			}
+			++PadOrders;
+			Event(TEXT("ArmyOrder"), FString::Printf(TEXT("pad LB then X on %s (%s): %d of %d units now attacking it"),
+				*PendingArmyGoal->GetClass()->GetName(), *PadJob.Name, Attacking, Units.Num()));
+			PendingArmyGoal = nullptr;
+			ResetPadJob();
+		}
+		break;
+	default:
+		break;
+	}
 }
 
 void AHeroPlaytestBot::PumpKeys()
@@ -517,7 +811,7 @@ bool AHeroPlaytestBot::WantsCommandView() const
 	{
 		return false;
 	}
-	if (!bTownHallPlaced || PendingArmyGoal || WantsWorker() || WantsAge())
+	if (!bTownHallPlaced || PendingArmyGoal || WantsWorker() || WantsAge() || PadJob.Phase != EPadPhase::None)
 	{
 		return true;
 	}
@@ -590,6 +884,10 @@ bool AHeroPlaytestBot::TryPlace(int32 Index, const TCHAR* Name, const FVector& P
 	{
 		return false;
 	}
+	if (bGamepad)
+	{
+		return TryPlaceWithPad(Index, Name, Preferred);
+	}
 	// Spiral out from the preferred spot until the rules accept one, like a player nudging the ghost.
 	EBuildingPlaceResult Last = EBuildingPlaceResult::NotAllowed;
 	TMap<EBuildingPlaceResult, int32> Refusals;
@@ -640,6 +938,20 @@ void AHeroPlaytestBot::ThinkEconomy()
 	const FVector Back = (StartLocation - EnemyBase).GetSafeNormal2D();
 	const FVector Side = FVector::CrossProduct(Back, FVector::UpVector);
 
+	// A building the pad is already placing finishes first, even if it is no longer affordable on
+	// paper (the price is paid the moment it goes down).
+	const bool bPadPlacing = bGamepad && PadJob.Index != INDEX_NONE
+		&& (PadJob.Phase == EPadPhase::Pan || PadJob.Phase == EPadPhase::Open || PadJob.Phase == EPadPhase::Confirm || PadJob.Phase == EPadPhase::Verify);
+	if (PC->IsInCommandView() && bPadPlacing && bTownHallPlaced)
+	{
+		const int32 Index = PadJob.Index;
+		const FString Name = PadJob.Name;
+		if (TryPlaceWithPad(Index, *Name, PadJob.Target))
+		{
+			bBarracksPlaced |= Index == 1;
+			bTowerPlaced |= Index == 2;
+		}
+	}
 	if (PC->IsInCommandView())
 	{
 		if (!bTownHallPlaced)
@@ -656,7 +968,7 @@ void AHeroPlaytestBot::ThinkEconomy()
 				}
 				Event(TEXT("StartingWorkers"), FString::Printf(TEXT("%d workers came with the town hall: %s"), Workers, *Jobs));
 			}
-			else
+			else if (!bGamepad || bPadPlaceGaveUp)
 			{
 				Event(TEXT("BUG"), TEXT("town hall could not be placed; giving up"));
 				Finish(TEXT("FAIL_NO_TOWN_HALL"));
@@ -1031,7 +1343,14 @@ void AHeroPlaytestBot::ThinkHeroGoal()
 	{
 		PendingArmyGoal = nullptr;
 	}
-	if (bAssault && Army && PendingArmyGoal && PC->IsInCommandView() && PC->GetArmyCommand())
+	if (bGamepad)
+	{
+		if (bAssault)
+		{
+			ThinkPadOrder();
+		}
+	}
+	else if (bAssault && Army && PendingArmyGoal && PC->IsInCommandView() && PC->GetArmyCommand())
 	{
 		AActor* OrderGoal = PendingArmyGoal;
 		PendingArmyGoal = nullptr;
@@ -1227,6 +1546,11 @@ void AHeroPlaytestBot::Finish(const TCHAR* Result)
 	}
 	Snapshot();
 	Event(TEXT("Stats"), FString::Printf(TEXT("swing_presses=%d train_presses=%d worker_presses=%d waves=%d bash_presses=%d bash_stun_seen=%s tab_presses=%d tab_works=%s"), SwingsPressed, TrainPresses, WorkerPresses, Commander ? Commander->GetWavesLaunched() : -1, BashPresses, bBashSeen ? TEXT("yes") : TEXT("no"), TabRequests, bTabKeyWorks ? TEXT("yes") : TEXT("no")));
+	if (bGamepad)
+	{
+		Event(TEXT("PadStats"), FString::Printf(TEXT("pad_buttons=%d placements=%d army_orders=%d controller_in_pad_mode=%s"),
+			PadButtonPresses, PadPlacements, PadOrders, PC && PC->IsUsingGamepad() ? TEXT("yes") : TEXT("no")));
+	}
 	UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|RESULT|%s|%.1f|%s"), Result, Now(), *Times);
 	FPlatformMisc::RequestExit(false, TEXT("HeroPlaytest finished"));
 }

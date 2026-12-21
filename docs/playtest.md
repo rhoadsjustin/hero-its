@@ -6,6 +6,7 @@ player in `Source/HeroRTS/Playtest/`. Build first (`scripts/cloud/build.sh`), th
 ```
 scripts/cloud/playtest.sh            # up to 45 game minutes
 scripts/cloud/playtest.sh 900        # give up after 15 game minutes
+scripts/cloud/playtest.sh --gamepad  # the same match with Xbox pad buttons and the left stick only
 ```
 
 It runs `UnrealEditor-Cmd HeroRTS.uproject -game -nullrhi -benchmark -fps=30 -HeroPlaytest`, so the match

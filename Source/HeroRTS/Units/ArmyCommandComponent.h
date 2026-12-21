@@ -54,6 +54,15 @@ public:
 	 */
 	int32 SelectInScreenRect(const FVector2D& CornerA, const FVector2D& CornerB, bool bAdditive);
 
+	/**
+	 * Gamepad paint select: adds this player's units and workers whose feet are within Radius
+	 * (2D) of Centre. Returns how many were newly added.
+	 */
+	int32 AddNearGround(const FVector& Centre, float Radius);
+
+	/** After a paint select: if any soldier is selected, drop the workers (same rule as the box). */
+	void ApplyPriorityToSelection();
+
 	/** Selects every live army unit this player owns. Returns how many. */
 	int32 SelectWholeArmy();
 

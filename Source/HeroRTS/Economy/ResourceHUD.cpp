@@ -10,6 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Progression/HeroProgressionComponent.h"
 #include "Progression/HeroRTSProgressionSettings.h"
+#include "Player/CommandCursorDrawer.h"
 #include "Player/HeroPlayerController.h"
 #include "Units/ArmyCommandComponent.h"
 #include "Units/ArmySubsystem.h"
@@ -235,6 +236,7 @@ void AResourceHUD::DrawHUD()
 			SelItem.EnableShadow(FLinearColor::Black);
 			Canvas->DrawItem(SelItem);
 		}
+		FCommandCursorDrawer::Draw(Canvas, HeroPC);
 	}
 
 	const FString Help = GetCommandHelpText();

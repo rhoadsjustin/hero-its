@@ -16,6 +16,7 @@
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
+#include "Player/HeroPlayerController.h"
 #include "Progression/HeroProgressionComponent.h"
 
 namespace
@@ -263,6 +264,11 @@ bool UBuildingPlacementComponent::GetCursorGround(FHitResult& OutHit) const
 	if (!PC)
 	{
 		return false;
+	}
+	// Same cursor as selection and orders: the mouse, or the screen-centre reticle on a pad.
+	if (const AHeroPlayerController* HeroPC = Cast<AHeroPlayerController>(PC))
+	{
+		return HeroPC->GetCommandCursorHit(OutHit);
 	}
 	float MouseX = 0.f;
 	float MouseY = 0.f;
