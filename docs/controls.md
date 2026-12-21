@@ -21,11 +21,20 @@ bindings are taken away in command view, so a button never does two things at on
 | Action | Keyboard and mouse | Xbox pad |
 | --- | --- | --- |
 | Pause / resume (single-player only) | Esc or P | Start (Menu) |
-| Restart, while paused or after the match | Enter | A |
 
-Esc cancels a building ghost first; press it again to pause. When the match ends the HUD shows
-Victory or Defeat with the match time and stats (kills, buildings razed, hero deaths, soldiers
-trained and lost, wood and stone gathered).
+Esc cancels a building ghost first; press it again to pause.
+
+## Menus (start, pause, controls, result)
+
+| Action | Keyboard and mouse | Xbox pad |
+| --- | --- | --- |
+| Move the highlight | Up / Down or W / S | D-pad or left stick |
+| Choose the highlighted item | Enter or click | A |
+| Back | Backspace | B |
+
+A match opens on the start screen, paused. Restart and "Play again" skip it. The pause and result
+screens show the match time and stats (kills, buildings razed, hero deaths, soldiers trained and
+lost, wood and stone gathered). While a menu is up, no gameplay key does anything.
 
 ## Command view (the army and the base)
 
@@ -46,8 +55,10 @@ trained and lost, wood and stone gathered).
 | Advance to the next age (Age 2, then Age 3) | U | D-pad right |
 | Switch to third person | Tab | View |
 
-The HUD shows wood and stone, the age, hero level and XP, army size and cap, and the worker count.
-In command view it also lists the build and train keys, the Age 2 price, and what is selected.
+The HUD shows wood, stone, army size and worker count (top left), the age, clock and next objective
+(top right), and the hero's level, health and XP (bottom left). The bottom row shows the hero's
+abilities with their cooldowns, or in command view the build and train cards with their prices.
+Prompts show pad buttons or keys, whichever was used last.
 
 Orders by target: soldiers attack an enemy and move anywhere else. Workers gather from a
 resource node they are sent to, and otherwise walk to the spot and wait there (they keep any

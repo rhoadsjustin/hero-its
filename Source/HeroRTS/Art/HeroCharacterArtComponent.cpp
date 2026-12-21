@@ -91,7 +91,11 @@ void UHeroCharacterArtComponent::AddPlaceholder(UPrimitiveComponent* Placeholder
 USkeletalMeshComponent* UHeroCharacterArtComponent::GetOwnerMesh() const
 {
 	const ACharacter* Character = Cast<ACharacter>(GetOwner());
-	return Character ? Character->GetMesh() : nullptr;
+	if (Character)
+	{
+		return Character->GetMesh();
+	}
+	return GetOwner() ? GetOwner()->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
 }
 
 bool UHeroCharacterArtComponent::ApplyArt()
@@ -112,10 +116,13 @@ bool UHeroCharacterArtComponent::ApplyArt()
 		return false;
 	}
 
-	const ACharacter* Character = CastChecked<ACharacter>(GetOwner());
-	const float HalfHeight = Character->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
 	MeshComp->SetSkeletalMesh(Model);
-	MeshComp->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -HalfHeight), FRotator(0.f, MeshYaw, 0.f));
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+	{
+		const float HalfHeight = Character->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+		MeshComp->SetRelativeLocation(FVector(0.f, 0.f, -HalfHeight));
+	}
+	MeshComp->SetRelativeRotation(FRotator(0.f, MeshYaw, 0.f));
 	MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	MeshComp->SetVisibility(true);
 	MeshComp->SetHiddenInGame(false);
@@ -285,7 +292,7 @@ UAnimSequence* UHeroCharacterArtComponent::PickAnimation(bool& bOutLoop, float& 
 		bOutLoop = false;
 		return ActionAnim;
 	}
-	const float Speed = GetOwner()->GetVelocity().Size2D();
+	const float Speed = MeasuredSpeed;
 	if (Speed > 15.f && !Art.Walk.IsNull())
 	{
 		OutRate = FMath::Clamp(Speed / WalkAnimSpeed, 0.5f, 2.5f);
@@ -311,6 +318,13 @@ void UHeroCharacterArtComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		RefreshAge();
 	}
 	RefreshTeamColor();
+
+	// Actors moved by hand (the enemy hero) have no velocity, so theirs comes from how far they got.
+	const FVector Here = GetOwner()->GetActorLocation();
+	MeasuredSpeed = GetOwner()->IsA<ACharacter>() ? GetOwner()->GetVelocity().Size2D()
+		: DeltaTime > 0.f && bHasLastLocation ? FVector::Dist2D(Here, LastLocation) / DeltaTime : 0.f;
+	LastLocation = Here;
+	bHasLastLocation = true;
 
 	USkeletalMeshComponent* MeshComp = GetOwnerMesh();
 	bool bLoop = true;
