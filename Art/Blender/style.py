@@ -42,6 +42,24 @@ DARK = _hex('#141417')
 GLASS = _hex('#333D4C')
 SCORCH = _hex('#3A3330')
 
+# Ground and nature. Grass is a dry olive, well off the green team's hue and saturation, and
+# lighter or darker than the units' own mid values; harvestable stone is the palest rock.
+GRASS = _hex('#83874F')
+GRASS_MID = _hex('#7B7F4B')
+GRASS_DRY = _hex('#8E8A56')
+GRASS_TUFT = _hex('#9C9A5E')
+DIRT = _hex('#9A8160')
+DIRT_EDGE = _hex('#8C8156')
+FOREST_FLOOR = _hex('#6A6440')
+HILL = _hex('#646A42')
+PINE = _hex('#4F6A45')
+PINE_DARK = _hex('#40573B')
+FIR = _hex('#374A3A')
+MOSS = _hex('#6F7A48')
+CLIFF = _hex('#7C766B')
+CLIFF_DARK = _hex('#625D55')
+ORE_STONE = _hex('#BDB8AC')
+
 # Team slots are multiplied by the team colour in M_HeroArtTeam. TEAM at full value shows the
 # team colour exactly; TEAM_DIM is the dim shade for backs and capes.
 TEAM = (1.0, 1.0, 1.0)
@@ -98,6 +116,17 @@ BUDGETS = {
     'SM_TownHall': 9000,
     'SM_Barracks': 6000,
     'SM_Tower': 3500,
+    # Resource nodes: 200 to 600 each.
+    'SM_Pine': 600,
+    'SM_StoneDeposit': 600,
+    # Scenery, a handful on the map.
+    'SM_Outcrop': 1500,
+    'SM_OldRing': 2500,
+    'SM_Shrine': 1500,
+    'SM_Ruin': 4000,
+    # One each: the whole ground sheet, and all the hill trees and grass together.
+    'SM_Ground': 45000,
+    'SM_Backdrop': 45000,
 }
 WEAPON_BUDGET = 800
 

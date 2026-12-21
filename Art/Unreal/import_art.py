@@ -68,8 +68,14 @@ def make_material(name, team):
     return m
 
 
-MAT_ART = make_material('M_HeroArt', False)
-MAT_TEAM = make_material('M_HeroArtTeam', True)
+# HERO_ART_ONLY=Environment (import-art.sh --environment) leaves every other asset untouched.
+ONLY_ENVIRONMENT = os.environ.get('HERO_ART_ONLY') == 'Environment'
+if ONLY_ENVIRONMENT:
+    MAT_ART = unreal.load_asset(ROOT + '/Materials/M_HeroArt')
+    MAT_TEAM = unreal.load_asset(ROOT + '/Materials/M_HeroArtTeam')
+else:
+    MAT_ART = make_material('M_HeroArt', False)
+    MAT_TEAM = make_material('M_HeroArtTeam', True)
 
 
 def material_for(slot):
@@ -102,7 +108,9 @@ def base_ui():
     return ui
 
 
-def import_static(fbx, dest):
+def import_static(fbx, dest, exact_collision=False):
+    """exact_collision: things bump into the triangles themselves (ground, rocks, walls, and trees
+    for cursor traces). Buildings and weapons bring their own collision."""
     ui = base_ui()
     ui.set_editor_property('import_mesh', True)
     ui.set_editor_property('import_as_skeletal', False)
@@ -119,6 +127,9 @@ def import_static(fbx, dest):
     mats = mesh.get_editor_property('static_materials')
     for i, sm_mat in enumerate(mats):
         mesh.set_material(i, material_for(sm_mat.get_editor_property('material_slot_name')))
+    if exact_collision:
+        mesh.get_editor_property('body_setup').set_editor_property(
+            'collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     box = mesh.get_bounding_box()
     log('static %s min=%s max=%s' % (mesh.get_path_name(), box.min, box.max))
     eal.save_loaded_asset(mesh)
@@ -185,6 +196,7 @@ def import_anim(fbx, dest, skeleton):
 
 
 files = sorted(os.listdir(SRC))
+ENVIRONMENT = ('SM_Pine', 'SM_Stone', 'SM_Outcrop', 'SM_OldRing', 'SM_Shrine', 'SM_Ruin', 'SM_Ground', 'SM_Backdrop')
 # SK_<Name>.fbx is a character's plain mesh; SK_<Name>_A2.fbx, SK_<Name>_V2.fbx and
 # SK_<Name>_A2_V3.fbx are its per-age gear and head variants, imported onto the same skeleton.
 VARIANT = re.compile(r'^SK_(?P<name>[A-Za-z]+)(_A\d)?(_V\d)?\.fbx$')
@@ -209,7 +221,10 @@ for f in files:
         import_skeletal(os.path.join(SRC, f), '%s/Characters/%s' % (ROOT, name), skeletons[name])
 for f in files:
     if f.startswith('SM_') and f.endswith('.fbx'):
-        sub = 'Buildings' if f[3:-4] in ('TownHall', 'Barracks', 'Tower') else 'Weapons'
-        import_static(os.path.join(SRC, f), '%s/%s' % (ROOT, sub))
-eal.save_directory(ROOT)
+        environment = f.startswith(ENVIRONMENT)
+        if ONLY_ENVIRONMENT and not environment:
+            continue
+        sub = 'Environment' if environment else 'Buildings' if f[3:-4] in ('TownHall', 'Barracks', 'Tower') else 'Weapons'
+        import_static(os.path.join(SRC, f), '%s/%s' % (ROOT, sub), exact_collision=environment)
+eal.save_directory(ROOT + ('/Environment' if ONLY_ENVIRONMENT else ''))
 log('IMPORT OK')

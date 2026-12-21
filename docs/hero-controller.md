@@ -41,8 +41,6 @@ Everything below was chosen without a decision from JR and is easy to change.
 | A new or respawned hero always starts in third person | `AHeroPlayerController::OnPossess` |
 | Other players can see whether you are in command view (the mode replicates to everyone) | `AHeroRTSPlayerState::ViewMode` |
 | Camera numbers: 60 degree pitch, zoom 800 to 5000 cm, pan 2000 cm/s scaling to 3x zoomed out, 90 degrees/s rotate, 0.35 s blend | `ACommandViewCamera`, `AHeroPlayerController` |
-| No limit on how far the command camera can pan; to be clamped to map bounds once a map exists | `ACommandViewCamera::Pan` |
-| The engine's `Template_Default` map as the start map, until a test map is saved | `Config/DefaultEngine.ini` |
 | A grey cylinder as the hero body instead of the template mannequin | `AHeroCharacter::PlaceholderBody` |
 
 ## Not from the template
@@ -56,6 +54,5 @@ Blueprint child of `AHeroCharacter`, give it the mannequin mesh and animation Bl
 
 ## Next
 
-- Compile and play-test in the editor, then save a small test map.
 - Task 2 in the handoff: JR picks the first hero class and weapon set before combat is built.
 - Task 4 onward: resources, workers and the town hall, then building placement from command view.

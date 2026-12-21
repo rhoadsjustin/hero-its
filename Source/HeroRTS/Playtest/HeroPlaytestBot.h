@@ -67,6 +67,18 @@ protected:
 
 	// --- Every frame ---
 	void DriveHero(float DeltaSeconds);
+	/** Where to walk next to reach Goal, going round buildings and rocks as a player would. */
+	FVector NextStepTowards(const AHeroCharacter* Hero, const AActor* Goal);
+	/** Reports whether the navmesh joins the two bases, once it has had time to build. */
+	void TickNavCheck();
+	/** Reports any building or resource whose inside counts as walkable ground. */
+	void CheckSolidsBlockNav();
+
+	TWeakObjectPtr<const AActor> StepGoal;
+	FVector StepPoint = FVector::ZeroVector;
+	float StepTime = -100.f;
+	bool bNavChecked = false;
+	bool bSolidsChecked = false;
 	void PumpKeys();
 
 	// --- Helpers ---

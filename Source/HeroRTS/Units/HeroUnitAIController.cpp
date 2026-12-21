@@ -8,10 +8,8 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/DamageType.h"
-#include "AbstractNavData.h"
-#include "NavigationData.h"
-#include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "Units/HeroNavigation.h"
 #include "Units/HeroUnit.h"
 #include "Units/UnitTeams.h"
 
@@ -194,7 +192,15 @@ void AHeroUnitAIController::MoveTowards(AHeroUnit* Unit, const FVector& Goal, AA
 {
 	const bool bUsePathfinding = LevelHasNavMesh();
 	EPathFollowingRequestResult::Type Result = EPathFollowingRequestResult::Failed;
-	if (GoalActor)
+	FVector Beside;
+	if (GoalActor && !GoalActor->IsA<APawn>()
+		&& HeroNavigation::FindApproachPoint(GetWorld(), Unit->GetActorLocation(), GoalActor, Unit->GetSimpleCollisionRadius() + 20.f, Beside))
+	{
+		// Something solid: path to its near side rather than to its middle.
+		Result = MoveToLocation(Beside, 30.f, /*bStopOnOverlap*/ false, /*bUsePathfinding*/ true,
+			/*bProjectDestinationToNavigation*/ true, /*bCanStrafe*/ true, /*FilterClass*/ nullptr, /*bAllowPartialPath*/ true);
+	}
+	else if (GoalActor)
 	{
 		Result = MoveToActor(GoalActor, Acceptance, /*bStopOnOverlap*/ true, bUsePathfinding,
 			/*bCanStrafe*/ true, /*FilterClass*/ nullptr, /*bAllowPartialPath*/ true);
@@ -213,10 +219,7 @@ void AHeroUnitAIController::MoveTowards(AHeroUnit* Unit, const FVector& Goal, AA
 
 bool AHeroUnitAIController::LevelHasNavMesh() const
 {
-	const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	const ANavigationData* NavData = NavSys ? NavSys->GetDefaultNavDataInstance() : nullptr;
-	// The abstract nav data only does straight lines; it doesn't count as a navmesh.
-	return NavData && !NavData->IsA<AAbstractNavData>();
+	return HeroNavigation::HasNavMesh(GetWorld());
 }
 
 float AHeroUnitAIController::EdgeDistance(const AHeroUnit* Unit, const AActor* Target)

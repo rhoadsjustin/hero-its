@@ -2,6 +2,7 @@
 
 #include "Economy/ResourceHUD.h"
 #include "Economy/ResourceNode.h"
+#include "Game/HeroMapInfo.h"
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -121,7 +122,7 @@ bool AHeroRTSGameMode::FindPlayerBase(int32 PlayerNumber, FTransform& OutTransfo
 		return true;
 	}
 	UWorld* World = GetWorld();
-	if (!World || PlayerNumber <= 1)
+	if (!World)
 	{
 		return false;
 	}
@@ -143,6 +144,12 @@ bool AHeroRTSGameMode::FindPlayerBase(int32 PlayerNumber, FTransform& OutTransfo
 			Origin = It->GetActorLocation();
 			bHaveOrigin = true;
 		}
+	}
+
+	if (PlayerNumber <= 1)
+	{
+		// The first player uses any start on maps that don't tag one.
+		return false;
 	}
 
 	// Otherwise the configured offsets, skipping spots already used or with no ground.
@@ -200,7 +207,7 @@ void AHeroRTSGameMode::RestartPlayer(AController* NewPlayer)
 	const AHeroRTSPlayerState* PS = NewPlayer ? NewPlayer->GetPlayerState<AHeroRTSPlayerState>() : nullptr;
 	const int32* Number = PS ? PlayerNumberByTeam.Find(PS->GetTeamId()) : nullptr;
 	FTransform Base;
-	if (Number && *Number > 1 && FindPlayerBase(*Number, Base))
+	if (Number && FindPlayerBase(*Number, Base))
 	{
 		RestartPlayerAtTransform(NewPlayer, Base);
 		return;
@@ -616,7 +623,7 @@ FResourceAmount AHeroRTSGameMode::SpawnResourceNodesAround(const FVector& Origin
 		FHitResult Hit;
 		if (World->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 5000), At - FVector(0, 0, 5000), ECC_WorldStatic))
 		{
-			At.Z = Hit.ImpactPoint.Z + 50.f;
+			At.Z = Hit.ImpactPoint.Z;
 		}
 		const FTransform Transform(At);
 		AResourceNode* Node = World->SpawnActorDeferred<AResourceNode>(AResourceNode::StaticClass(), Transform, nullptr, nullptr,
@@ -676,7 +683,11 @@ void AHeroRTSGameMode::SpawnStandInsIfMissing()
 	{
 		Origin = Start->GetActorLocation();
 	}
-	const FVector Base = Origin + Settings->EnemyBaseOffset;
+	// A hand-built map marks the enemy's base and the dummies' places; elsewhere they are laid out
+	// from the first player start.
+	const TArray<AActor*> BaseMarkers = AHeroMapInfo::FindMarkers(World, AHeroMapInfo::EnemyBaseTag);
+	const TArray<AActor*> DummyMarkers = AHeroMapInfo::FindMarkers(World, AHeroMapInfo::TrainingDummyTag);
+	const FVector Base = BaseMarkers.Num() > 0 ? BaseMarkers[0]->GetActorLocation() : Origin + Settings->EnemyBaseOffset;
 
 	// Puts a stand-in on the ground (or at Base height if there is none). HalfHeight lifts the
 	// centred basic shape so it sits on the floor.
@@ -694,7 +705,8 @@ void AHeroRTSGameMode::SpawnStandInsIfMissing()
 		return World->SpawnActor(Class, &At, &FRotator::ZeroRotator, Params);
 	};
 
-	const FVector TowardPlayer = (Origin - Base).GetSafeNormal2D();
+	const FVector TowardPlayer = BaseMarkers.Num() > 0
+		? BaseMarkers[0]->GetActorForwardVector().GetSafeNormal2D() : (Origin - Base).GetSafeNormal2D();
 	AActor* TownHall = SpawnOnGround(AEnemyTownHallStandIn::StaticClass(), Base, 200.f);
 	if (TownHall)
 	{
@@ -702,7 +714,11 @@ void AHeroRTSGameMode::SpawnStandInsIfMissing()
 	}
 	// A hair above the floor so its swept moves never start inside the ground.
 	SpawnOnGround(AEnemyHeroStandIn::StaticClass(), Base + TowardPlayer * 600.f, 102.f);
-	for (int32 i = 0; i < Settings->TargetDummyCount; ++i)
+	for (const AActor* Marker : DummyMarkers)
+	{
+		SpawnOnGround(ATargetDummy::StaticClass(), Marker->GetActorLocation(), 90.f);
+	}
+	for (int32 i = 0; DummyMarkers.Num() == 0 && i < Settings->TargetDummyCount; ++i)
 	{
 		// In a row across the path, a third of the way to the enemy base (out of the enemy hero's reach).
 		const FVector Side = FVector::CrossProduct(TowardPlayer, FVector::UpVector);

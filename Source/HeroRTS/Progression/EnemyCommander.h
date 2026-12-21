@@ -38,8 +38,14 @@ public:
 	int32 GetLivingDefenders() const;
 	int32 GetLivingAttackers() const;
 
-	/** What wave units are heading for right now, or null. */
-	AActor* FindWaveGoal() const;
+	/**
+	 * What wave units are heading for right now, or null. OnlyTeam limits it to one team, as long
+	 * as that team has anything left to attack.
+	 */
+	AActor* FindWaveGoal(int32 OnlyTeam = INDEX_NONE) const;
+
+	/** Whose turn it is to be attacked by wave number Wave: opponents with a town hall take turns. */
+	int32 PickWaveTeam(int32 Wave) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -61,6 +67,9 @@ protected:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AHeroUnit>> Attackers;
+
+	/** The team each attacker was sent against. */
+	TMap<TWeakObjectPtr<AHeroUnit>, int32> AttackerTeams;
 
 	/** Where the enemy town hall stands. */
 	FVector Home = FVector::ZeroVector;

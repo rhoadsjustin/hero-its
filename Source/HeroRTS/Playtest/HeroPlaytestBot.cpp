@@ -39,7 +39,10 @@
 #include "Progression/ProgressionStandIns.h"
 #include "Units/ArmyCommandComponent.h"
 #include "Units/ArmySubsystem.h"
+#include "Units/HeroNavigation.h"
 #include "Units/HeroUnit.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 #if !UE_BUILD_SHIPPING
@@ -306,6 +309,12 @@ void AHeroPlaytestBot::Tick(float DeltaSeconds)
 
 	PumpKeys();
 	TickPauseCheck();
+	TickNavCheck();
+	if (!bSolidsChecked && bRespawnTestDone)
+	{
+		bSolidsChecked = true;
+		CheckSolidsBlockNav();
+	}
 	if (PC->IsPaused())
 	{
 		return;
@@ -961,7 +970,8 @@ AProgressionStandIn* AHeroPlaytestBot::FindNearestAliveDummy() const
 	const AHeroCharacter* Hero = GetHero();
 	for (TActorIterator<ATargetDummy> It(GetWorld()); It; ++It)
 	{
-		if (!It->IsDead())
+		// Only this base's own dummies: another hold's are across the map.
+		if (!It->IsDead() && FVector::Dist2D(StartLocation, It->GetActorLocation()) < 5000.f)
 		{
 			const float D = Dist2D(Hero, *It);
 			if (D < BestDist) { BestDist = D; Best = *It; }
@@ -1076,6 +1086,78 @@ void AHeroPlaytestBot::ThinkHeroGoal()
 	}
 }
 
+FVector AHeroPlaytestBot::NextStepTowards(const AHeroCharacter* Hero, const AActor* Goal)
+{
+	if (StepGoal.Get() != Goal || Now() - StepTime > 0.3f)
+	{
+		StepGoal = Goal;
+		StepTime = Now();
+		FVector Beside;
+		const FVector End = !Goal->IsA<APawn>() && HeroNavigation::FindApproachPoint(GetWorld(), Hero->GetActorLocation(), Goal, 60.f, Beside)
+			? Beside : Goal->GetActorLocation();
+		StepPoint = HeroNavigation::PointAlongPath(GetWorld(), Hero->GetActorLocation(), End, 100.f);
+	}
+	return StepPoint;
+}
+
+void AHeroPlaytestBot::TickNavCheck()
+{
+	// The game builds the navmesh when the map loads; give it up to a minute.
+	const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	const bool bBuilding = NavSys && NavSys->GetNumRemainingBuildTasks() > 0;
+	if (bNavChecked || Now() < 5.f || (bBuilding && Now() < 60.f))
+	{
+		return;
+	}
+	bNavChecked = true;
+	if (!HeroNavigation::HasNavMesh(GetWorld()))
+	{
+		Event(TEXT("NavCheck"), TEXT("this map has no navmesh: everyone walks in straight lines"));
+		return;
+	}
+	FVector Beside = EnemyBase;
+	HeroNavigation::FindApproachPoint(GetWorld(), StartLocation, EnemyTownHall, 60.f, Beside);
+	const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), StartLocation, Beside);
+	const bool bReaches = Path && Path->IsValid() && !Path->IsPartial();
+	Event(bReaches ? TEXT("NavCheck") : TEXT("BUG"), FString::Printf(TEXT("path to the enemy town hall: %s, %.0f cm for %.0f cm in a straight line, checked with %d tiles left to build"),
+		bReaches ? TEXT("yes") : TEXT("NO"), Path ? Path->GetPathLength() : -1.0, FVector::Dist2D(StartLocation, Beside), NavSys ? NavSys->GetNumRemainingBuildTasks() : 0));
+}
+
+void AHeroPlaytestBot::CheckSolidsBlockNav()
+{
+	const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (!NavSys || !HeroNavigation::HasNavMesh(GetWorld()))
+	{
+		return;
+	}
+	int32 Checked = 0, Walkable = 0;
+	FString Names;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->IsA<AHeroBuilding>() || It->IsA<AProgressionStandIn>() || It->IsA<AResourceNode>())
+		{
+			++Checked;
+			const FBox Bounds = It->GetComponentsBoundingBox();
+			// The middle, and for buildings (which fill their box) all the way out to the walls.
+			const AHeroBuilding* Building = Cast<AHeroBuilding>(*It);
+			const FVector Half = Building ? AHeroBuilding::GetFootprintOf(Building->GetClass()) * 0.9f : FVector::ZeroVector;
+			bool bInside = false;
+			for (int32 i = 0; i < 9 && !bInside; ++i)
+			{
+				const FVector Side = It->GetActorRotation().RotateVector(FVector(Half.X * (i % 3 - 1), Half.Y * (i / 3 - 1), 0.f));
+				FNavLocation Found;
+				bInside = NavSys->ProjectPointToNavigation(FVector(It->GetActorLocation().X + Side.X, It->GetActorLocation().Y + Side.Y, Bounds.Min.Z), Found, FVector(5.f, 5.f, 60.f));
+			}
+			if (bInside)
+			{
+				++Walkable;
+				Names += TEXT(" ") + It->GetName();
+			}
+		}
+	}
+	Event(Walkable == 0 ? TEXT("NavCheck") : TEXT("BUG"), FString::Printf(TEXT("%d of %d buildings and resources have walkable ground inside%s"), Walkable, Checked, *Names.Left(200)));
+}
+
 void AHeroPlaytestBot::DriveHero(float DeltaSeconds)
 {
 	AHeroCharacter* Hero = GetHero();
@@ -1092,7 +1174,7 @@ void AHeroPlaytestBot::DriveHero(float DeltaSeconds)
 	const float Edge = EdgeDistance(Hero, HeroTarget);
 	if (Edge > Range * 0.6f)
 	{
-		Hero->AddMovementInput(ToTarget, 1.f);
+		Hero->AddMovementInput((NextStepTowards(Hero, HeroTarget) - Hero->GetActorLocation()).GetSafeNormal2D(), 1.f);
 		// Stuck check.
 		StuckTimer += DeltaSeconds;
 		if (StuckTimer > 4.f)
@@ -1100,7 +1182,13 @@ void AHeroPlaytestBot::DriveHero(float DeltaSeconds)
 			if (FVector::Dist2D(LastHeroLocation, Hero->GetActorLocation()) < 100.f && StuckReports < 5)
 			{
 				++StuckReports;
-				Event(TEXT("BUG"), FString::Printf(TEXT("hero stuck at %s trying to reach %s"), *Hero->GetActorLocation().ToCompactString(), *HeroTarget->GetName()));
+				FNavLocation OnMesh;
+				const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+				const bool bOnMesh = NavSys && NavSys->ProjectPointToNavigation(Hero->GetActorLocation(), OnMesh, FVector(10.f, 10.f, 200.f));
+				const UNavigationPath* Path = UNavigationSystemV1::FindPathToLocationSynchronously(GetWorld(), Hero->GetActorLocation(), HeroTarget->GetActorLocation());
+				Event(TEXT("BUG"), FString::Printf(TEXT("hero stuck at %s trying to reach %s, next step %s, on navmesh %s, %s, tiles left to build %d"),
+					*Hero->GetActorLocation().ToCompactString(), *HeroTarget->GetName(), *StepPoint.ToCompactString(),
+					bOnMesh ? TEXT("yes") : TEXT("no"), Path && Path->IsValid() ? TEXT("path found") : TEXT("no path"), NavSys ? NavSys->GetNumRemainingBuildTasks() : -1));
 			}
 			StuckTimer = 0.f;
 			LastHeroLocation = Hero->GetActorLocation();

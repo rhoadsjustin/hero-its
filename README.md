@@ -10,7 +10,7 @@ Unreal Engine 5 project for the hero-based RTS described in [HERO_RTS_HANDOFF.md
 3. Right-click `HeroRTS.uproject` > **Generate Visual Studio project files**.
 4. Open `HeroRTS.sln`, set the `HeroRTSEditor` / `Development Editor` configuration, build, then
    run (or double-click `HeroRTS.uproject` and accept the prompt to build the module).
-5. Press Play. You start as the hero on the engine's default template map.
+5. Press Play. You start as the hero on the Three Holds map ([docs/map.md](docs/map.md)).
 
 A different engine version works too: right-click the `.uproject` > **Switch Unreal Engine version**.
 
