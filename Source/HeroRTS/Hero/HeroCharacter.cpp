@@ -15,6 +15,7 @@
 #include "Engine/StaticMesh.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Feedback/HeroFeedbackSubsystem.h"
 #include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -58,7 +59,9 @@ AHeroCharacter::AHeroCharacter()
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.f;
+	// Back, up and to the right, so the hero does not hide what they are fighting.
+	CameraBoom->TargetArmLength = 480.f;
+	CameraBoom->SocketOffset = FVector(0.f, 90.f, 70.f);
 	CameraBoom->bUsePawnControlRotation = true;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
@@ -390,6 +393,7 @@ int32 AHeroCharacter::StartSwing()
 	LastComboIndex = Index;
 	LastSwingTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 	SwingCosmeticTime = SwingCosmeticSeconds;
+	UHeroFeedbackSubsystem::SwingAt(this);
 	if (ArtComponent)
 	{
 		ArtComponent->PlayAction(EHeroArtAction::Attack);
@@ -413,6 +417,7 @@ int32 AHeroCharacter::StartSwing()
 void AHeroCharacter::PlayShieldBashCosmetic()
 {
 	BashCosmeticTime = BashCosmeticSeconds;
+	UHeroFeedbackSubsystem::ShieldBashAt(this);
 	if (ArtComponent)
 	{
 		ArtComponent->PlayAction(EHeroArtAction::Bash);
@@ -421,16 +426,33 @@ void AHeroCharacter::PlayShieldBashCosmetic()
 
 void AHeroCharacter::PlayWarCryCosmetic()
 {
-	// PLACEHOLDER: no sound or effect yet. A Niagara burst and a shout go here.
+	UHeroFeedbackSubsystem::WarCryAt(this, UWarlordCombatSettings::Get().WarCryRadius);
 	if (ArtComponent)
 	{
 		ArtComponent->PlayAction(EHeroArtAction::WarCry);
 	}
 }
 
+void AHeroCharacter::TickHealthRegen(float DeltaSeconds)
+{
+	if (!HasAuthority() || bIsDead || !AbilitySystem)
+	{
+		return;
+	}
+	TimeSinceHurt += DeltaSeconds;
+	const UWarlordCombatSettings& Settings = UWarlordCombatSettings::Get();
+	const float Missing = GetMaxHealth() - GetHealth();
+	if (Missing > 0.f && TimeSinceHurt >= Settings.HealthRegenDelay)
+	{
+		const float Healed = FMath::Min(Missing, Settings.HealthRegenPerSecond * DeltaSeconds);
+		AbilitySystem->ApplyModToAttribute(UWarlordAttributeSet::GetHealthAttribute(), EGameplayModOp::Additive, Healed);
+	}
+}
+
 void AHeroCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	TickHealthRegen(DeltaSeconds);
 
 	// PLACEHOLDER animation: the weapon sweeps across the front; the shield punches forward.
 	// Not needed once the skinned model is on: its own animations swing the weapon.
@@ -483,6 +505,7 @@ float AHeroCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageE
 		}
 	}
 
+	TimeSinceHurt = 0.f;
 	AbilitySystem->ApplyModToAttribute(UWarlordAttributeSet::GetHealthAttribute(), EGameplayModOp::Additive, -Damage);
 
 	if (GetHealth() <= 0.f)

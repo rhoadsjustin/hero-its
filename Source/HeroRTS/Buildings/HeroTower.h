@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Buildings/HeroBuilding.h"
+#include "Engine/NetSerialization.h"
 #include "HeroTower.generated.h"
 
 /**
@@ -40,9 +41,9 @@ protected:
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Tower", meta = (ClampMin = "0.1"))
 	float FireInterval = 1.5f;
 
-	/** Draw a debug line for each shot until there is a projectile and an effect. */
-	UPROPERTY(Config, EditDefaultsOnly, Category = "Tower")
-	bool bDebugDrawShots = true;
+	/** Everywhere: shows an arrow flying to the target. Cosmetic; the hit has already landed. */
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastShotFired(FVector_NetQuantize At);
 
 	FTimerHandle FireTimer;
 };

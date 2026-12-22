@@ -17,6 +17,14 @@
 #include "Buildings/HeroBuilding.h"
 #include "Units/HeroUnit.h"
 #include "TimerManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	/** Set by a restart so the next match begins at once. Lives across the map reload. */
+	bool bRestartedMatch = false;
+}
 
 AHeroRTSGameMode::AHeroRTSGameMode()
 {
@@ -64,6 +72,47 @@ void AHeroRTSGameMode::StartPlay()
 	}
 	SpawnResourceNodesIfMissing();
 	SpawnStandInsIfMissing();
+
+	const bool bRestarted = bRestartedMatch;
+	bRestartedMatch = false;
+	if (WantsStartScreen(FCommandLine::Get(), GetNetMode() == NM_Standalone, bRestarted))
+	{
+		if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
+		{
+			GS->SetWaitingToStart(true);
+		}
+		// A few frames in, so the hero stands on the ground and the camera is behind him.
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, this, &ThisClass::ShowStartScreen, 0.2f, false);
+	}
+}
+
+bool AHeroRTSGameMode::WantsStartScreen(const TCHAR* CommandLine, bool bStandalone, bool bRestarted)
+{
+	if (FParse::Param(CommandLine, TEXT("HeroStartScreen")))
+	{
+		return !bRestarted;
+	}
+	for (const TCHAR* Scripted : { TEXT("HeroPlaytest"), TEXT("HeroNetCheck"), TEXT("HeroArtShowcase"), TEXT("HeroSkipStart") })
+	{
+		if (FParse::Param(CommandLine, Scripted))
+		{
+			return false;
+		}
+	}
+	return bStandalone && !bRestarted;
+}
+
+void AHeroRTSGameMode::ShowStartScreen()
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!RequestPause(PC, true))
+	{
+		if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
+		{
+			GS->SetWaitingToStart(false);
+		}
+	}
 }
 
 void AHeroRTSGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
@@ -551,6 +600,10 @@ bool AHeroRTSGameMode::RequestPause(APlayerController* Requester, bool bPause)
 		// Anyone may resume.
 		const bool bWasPaused = IsPaused();
 		ClearPause();
+		if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
+		{
+			GS->SetWaitingToStart(false);
+		}
 		return bWasPaused && !IsPaused();
 	}
 	if (IsPaused() || !IsPauseAllowed(GetHumanPlayerCount(), bMatchOver))
@@ -569,6 +622,7 @@ bool AHeroRTSGameMode::RequestRestart(APlayerController* Requester)
 	}
 	UE_LOG(LogHeroRTS, Log, TEXT("%s restarts the match"), *GetNameSafe(Requester));
 	ClearPause();
+	bRestartedMatch = true;
 	// Reloads the current map on the server; clients follow (seamless travel is off).
 	World->ServerTravel(TEXT("?restart"), /*bAbsolute*/ false);
 	return true;

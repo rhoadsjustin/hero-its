@@ -4,12 +4,12 @@
 #include "Buildings/HeroBarracks.h"
 #include "Buildings/HeroBuilding.h"
 #include "Buildings/HeroTownHall.h"
-#include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Feedback/HeroFeedbackSubsystem.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "HeroRTS.h"
@@ -428,10 +428,10 @@ void UBuildingPlacementComponent::RequestAdvanceAge()
 	{
 		return;
 	}
-	if (!Progression->CanAdvanceAge() && GEngine)
+	if (!Progression->CanAdvanceAge())
 	{
 		// Local hint only; the server checks again.
-		GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Red, TEXT("Cannot advance the age yet"));
+		UHeroFeedbackSubsystem::Notice(this, TEXT("Cannot advance the age yet"));
 	}
 	// The player state is owned by this controller, so the server RPC goes through.
 	Progression->ServerRequestAdvanceAge();
@@ -490,9 +490,5 @@ void UBuildingPlacementComponent::ClientPlacementRefused_Implementation(EBuildin
 {
 	const TCHAR* Reason = HeroBuildingPlacement::ResultToString(Result);
 	UE_LOG(LogHeroRTS, Log, TEXT("Cannot build here: %s"), Reason);
-	if (GEngine)
-	{
-		// STUB: a HUD message comes with the HUD work; an on-screen debug line for now.
-		GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Red, FString::Printf(TEXT("Cannot build: %s"), Reason));
-	}
+	UHeroFeedbackSubsystem::Notice(this, FString::Printf(TEXT("Cannot build: %s"), Reason));
 }

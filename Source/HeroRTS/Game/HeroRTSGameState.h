@@ -37,6 +37,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	float GetMatchElapsedSeconds() const;
 
+	/** True while the start screen is up and the match has not begun (single-player only). */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	bool IsWaitingToStart() const { return bWaitingToStart; }
+
+	/** Server only. */
+	void SetWaitingToStart(bool bWaiting) { bWaitingToStart = bWaiting; }
+
 	/** Server only. Start and end of the match clock, in server world time. */
 	void MarkMatchStarted();
 	void MarkMatchEnded();
@@ -56,6 +63,9 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_MatchOutcome, BlueprintReadOnly, Category = "Match")
 	int32 WinningTeam = INDEX_NONE;
+
+	UPROPERTY(Replicated)
+	bool bWaitingToStart = false;
 
 	UPROPERTY(Replicated)
 	float MatchStartServerTime = -1.f;

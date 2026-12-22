@@ -4,12 +4,15 @@
 #include "GameFramework/Actor.h"
 #include "ProgressionStandIns.generated.h"
 
+class UHeroCharacterArtComponent;
+class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
 /**
- * Milestone 1 stand-in enemies: a static enemy town hall, an enemy hero who never fights back,
- * and target dummies. Each takes damage through AActor::TakeDamage (the shared damage rule) and
- * reports its death to AHeroRTSGameMode::ReportKill. Placeholder shapes until art exists.
+ * Stand-in enemies: a static enemy town hall, an enemy hero who guards it, and target dummies.
+ * Each takes damage through AActor::TakeDamage (the shared damage rule) and reports its death to
+ * AHeroRTSGameMode::ReportKill. They wear the player faction's models in their own team colour;
+ * the plain Body shape is their collision, and shows only if the art is missing.
  */
 UCLASS(Abstract)
 class HERORTS_API AProgressionStandIn : public AActor
@@ -26,6 +29,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Stand-in")
 	float GetHealth() const { return Health; }
+
+	UFUNCTION(BlueprintPure, Category = "Stand-in")
+	float GetMaxHealth() const { return MaxHealth; }
 
 	UFUNCTION(BlueprintPure, Category = "Stand-in")
 	bool IsDead() const { return bDead; }
@@ -46,7 +52,7 @@ protected:
 	/** Server, after death has been reported. */
 	virtual void OnDied(AController* Killer) {}
 
-	void SetDeadVisuals(bool bIsDead);
+	virtual void SetDeadVisuals(bool bIsDead);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Stand-in")
 	TObjectPtr<UStaticMeshComponent> Body;
@@ -56,7 +62,7 @@ protected:
 	uint8 TeamId = 1;
 
 	/** 0 uses the project setting for this kind of stand-in. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stand-in", meta = (ClampMin = "0"))
+	UPROPERTY(EditAnywhere, Replicated, BlueprintReadOnly, Category = "Stand-in", meta = (ClampMin = "0"))
 	float MaxHealth = 0.f;
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Stand-in")
@@ -81,6 +87,10 @@ protected:
 	virtual void BeginPlay() override;
 	virtual bool IsStructure() const override { return true; }
 	virtual float GetDefaultMaxHealth() const override;
+
+	/** The town hall model, on top of the Body block that gives it collision. */
+	UPROPERTY(VisibleAnywhere, Category = "Art")
+	TObjectPtr<UStaticMeshComponent> Model;
 };
 
 /**
@@ -109,7 +119,25 @@ protected:
 	virtual void BeginPlay() override;
 	virtual float GetDefaultMaxHealth() const override;
 
+	virtual void SetDeadVisuals(bool bIsDead) override;
+
 	void StepToward(const FVector& Goal, float DeltaSeconds);
+
+	/** The Warlord, with sword and shield, in the enemy's colour. */
+	UPROPERTY(VisibleAnywhere, Category = "Art")
+	TObjectPtr<USkeletalMeshComponent> Model;
+
+	UPROPERTY(VisibleAnywhere, Category = "Art")
+	TObjectPtr<UStaticMeshComponent> Weapon;
+
+	UPROPERTY(VisibleAnywhere, Category = "Art")
+	TObjectPtr<UStaticMeshComponent> Shield;
+
+	UPROPERTY(VisibleAnywhere, Category = "Art")
+	TObjectPtr<UHeroCharacterArtComponent> ArtComponent;
+
+	/** Hides the body once the death animation has played. */
+	FTimerHandle HideTimer;
 
 	TWeakObjectPtr<AActor> CombatTarget;
 	float RetargetTimer = 0.f;
@@ -126,8 +154,13 @@ public:
 	ATargetDummy();
 
 protected:
+	virtual void BeginPlay() override;
 	virtual float GetDefaultMaxHealth() const override;
 	virtual void OnDied(AController* Killer) override;
 
 	FTimerHandle ReviveTimer;
+
+	/** Crossbar and head that turn the post into a training dummy. */
+	UPROPERTY(VisibleAnywhere, Category = "Art")
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 };

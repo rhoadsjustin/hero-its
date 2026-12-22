@@ -49,6 +49,11 @@ lavapipe) on a virtual X display. It saves a screenshot every 15 game seconds an
 `Saved/Screenshots/LinuxEditor/HeroPlaytest/`. It manages about one frame a second, so a match takes about
 45 minutes. Install the driver and display once per container: `apt-get install -y mesa-vulkan-drivers xvfb xauth`.
 
+`scripts/cloud/ui-tour.sh [width] [height]` takes one picture of every screen instead (start, controls, first
+moment, fight, command view, selection, pause, enemy base, town hall falling, victory) in about five
+minutes, into `Saved/Screenshots/LinuxEditor/HeroUi/`. Run it after any HUD change and look at the
+pictures (they show pad prompts; add `-HeroUiTourKeys` in the script for keys): a headless run cannot tell you that text is missing.
+
 ## Two-player network check
 
 `scripts/cloud/nettest.sh` starts a listen server (the host player) and a client that joins it on

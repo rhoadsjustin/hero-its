@@ -19,7 +19,9 @@ public class HeroRTS : ModuleRules
 			"GameplayTasks",
 			"NavigationSystem",
 			"GameplayAbilities",
-			"GameplayTags"
+			"GameplayTags",
+			"Slate", // sharp HUD text
+			"SlateCore"
 		});
 
 		PublicIncludePaths.Add(ModuleDirectory);

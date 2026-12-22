@@ -2,7 +2,6 @@
 
 #include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -15,6 +14,8 @@
 #include "InputModifiers.h"
 #include "Player/CommandViewCamera.h"
 #include "Game/HeroRTSGameState.h"
+#include "Feedback/HeroFeedbackSubsystem.h"
+#include "UI/HeroMenuComponent.h"
 #include "Units/ArmyCommandComponent.h"
 #include "Buildings/HeroTownHall.h"
 #include "Economy/ResourceNode.h"
@@ -68,6 +69,7 @@ AHeroPlayerController::AHeroPlayerController()
 	DefaultMouseCursor = EMouseCursor::Default;
 
 	ArmyCommand = CreateDefaultSubobject<UArmyCommandComponent>(TEXT("ArmyCommand"));
+	Menu = CreateDefaultSubobject<UHeroMenuComponent>(TEXT("Menu"));
 }
 
 AHeroCharacter* AHeroPlayerController::GetHero() const
@@ -114,11 +116,8 @@ void AHeroPlayerController::BuildDefaultInput()
 	CommandJumpToHeroAction     = MakeAction(this, TEXT("IA_CommandJumpToHero"), EInputActionValueType::Boolean);
 	CommandJumpToTownHallAction = MakeAction(this, TEXT("IA_CommandJumpToTownHall"), EInputActionValueType::Boolean);
 
-	MenuAction    = MakeAction(this, TEXT("IA_Menu"), EInputActionValueType::Boolean);
-	RestartAction = MakeAction(this, TEXT("IA_Restart"), EInputActionValueType::Boolean);
-	// Both must work while the game is paused.
+	MenuAction = MakeAction(this, TEXT("IA_Menu"), EInputActionValueType::Boolean);
 	MenuAction->bTriggerWhenPaused = true;
-	RestartAction->bTriggerWhenPaused = true;
 
 	// Always active: the toggle itself.
 	// GUESS: Tab on keyboard, the View button (left "special" button) on an Xbox pad.
@@ -130,12 +129,6 @@ void AHeroPlayerController::BuildDefaultInput()
 	GlobalContext->MapKey(MenuAction, EKeys::Escape);
 	GlobalContext->MapKey(MenuAction, EKeys::P);
 	GlobalContext->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
-
-	// Only while paused or after the match: Enter or A restarts. Outranks every other context,
-	// so A doesn't also jump or select underneath the menu.
-	MenuContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Menu"));
-	MenuContext->MapKey(RestartAction, EKeys::Enter);
-	MenuContext->MapKey(RestartAction, EKeys::Gamepad_FaceButton_Bottom);
 
 	// Third person: same bindings as the UE5 third-person template.
 	ThirdPersonContext = NewObject<UInputMappingContext>(this, TEXT("IMC_ThirdPerson"));
@@ -207,7 +200,7 @@ void AHeroPlayerController::SetupInputComponent()
 
 	Input->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ThisClass::OnToggleView);
 	Input->BindAction(MenuAction, ETriggerEvent::Started, this, &ThisClass::OnMenu);
-	Input->BindAction(RestartAction, ETriggerEvent::Started, this, &ThisClass::OnRestart);
+	Menu->SetupInput();
 
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::OnMove);
 	Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::OnLook);
@@ -514,8 +507,6 @@ void AHeroPlayerController::OnCommandSelectReleased(const FInputActionValue& Val
 		return;
 	}
 	ArmyCommand->HandleSelectClick(Hit, bAdditive);
-	DrawDebugCircle(GetWorld(), Hit.ImpactPoint + FVector(0, 0, 5), 60.f, 24, FColor::Cyan,
-		false, 0.75f, 0, 4.f, FVector::YAxisVector, FVector::XAxisVector, false);
 }
 
 void AHeroPlayerController::OnCommandSelectArmy(const FInputActionValue& Value)
@@ -690,7 +681,9 @@ void AHeroPlayerController::OnCommandOrder(const FInputActionValue& Value)
 	// Local feedback right away; the server decides what the order actually does.
 	if (ArmyCommand->HandleOrderClick(Hit))
 	{
-		DrawDebugSphere(GetWorld(), Hit.ImpactPoint, 40.f, 12, FColor::Green, false, 0.75f);
+		const uint8 TargetTeam = HeroRTSTeams::GetTeamOf(Hit.GetActor());
+		const bool bAttack = TargetTeam != HeroRTSTeams::NoTeam && TargetTeam != HeroRTSTeams::GetTeamOf(this);
+		UHeroFeedbackSubsystem::OrderMarker(this, Hit.ImpactPoint, bAttack);
 	}
 }
 
@@ -729,9 +722,9 @@ void AHeroPlayerController::OnMenu(const FInputActionValue& Value)
 	ServerRequestPause(!IsPaused());
 }
 
-void AHeroPlayerController::OnRestart(const FInputActionValue& Value)
+bool AHeroPlayerController::IsMenuActive() const
 {
-	ServerRequestRestart();
+	return Menu && Menu->IsOpen();
 }
 
 void AHeroPlayerController::ServerRequestPause_Implementation(bool bPause)
@@ -750,30 +743,9 @@ void AHeroPlayerController::ServerRequestRestart_Implementation()
 	}
 }
 
-void AHeroPlayerController::UpdateMenuContext()
-{
-	if (!IsLocalController() || !MenuContext)
-	{
-		return;
-	}
-	const AHeroRTSGameState* GS = GetWorld()->GetGameState<AHeroRTSGameState>();
-	const bool bWant = IsPaused() || (GS && GS->IsMatchWon());
-	if (bWant == bMenuContextActive)
-	{
-		return;
-	}
-	if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
-		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
-	{
-		bMenuContextActive = bWant;
-		bWant ? Subsystem->AddMappingContext(MenuContext, 100) : Subsystem->RemoveMappingContext(MenuContext);
-	}
-}
-
 void AHeroPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	UpdateMenuContext();
 
 	if (AppliedViewMode != EHeroViewMode::Command || !CommandCamera)
 	{

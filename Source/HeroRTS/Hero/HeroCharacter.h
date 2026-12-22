@@ -78,6 +78,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Warlord")
 	bool IsDead() const { return bIsDead; }
 
+	/** Server only. Heals out of combat; Tick calls it. See HealthRegenDelay in the combat settings. */
+	void TickHealthRegen(float DeltaSeconds);
+
 	/** Server only. Fires once when health reaches zero. Killer may be null. */
 	FOnHeroDied OnHeroDied;
 
@@ -229,6 +232,8 @@ private:
 	bool bAbilitiesGranted = false;
 
 	double LastSwingTime = -1000.0;
+	/** Seconds since the hero last took damage. */
+	float TimeSinceHurt = 0.f;
 	int32 LastComboIndex = -1;
 
 	/** Seconds left on the placeholder swing / bash animation. */
