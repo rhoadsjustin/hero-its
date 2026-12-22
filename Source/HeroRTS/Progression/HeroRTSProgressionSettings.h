@@ -46,7 +46,7 @@ public:
 	TArray<int32> TotalXPForLevel;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Hero Level|XP per kill", meta = (ClampMin = "0"))
-	int32 XPForUnit = 20;
+	int32 XPForUnit = 30;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Hero Level|XP per kill", meta = (ClampMin = "0"))
 	int32 XPForHero = 100;
@@ -238,12 +238,12 @@ public:
 	float EnemyFirstWaveSeconds = 210.f;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "1"))
-	float EnemyWaveIntervalSeconds = 150.f;
+	float EnemyWaveIntervalSeconds = 120.f;
 
 	/** Units in the first wave; each later wave brings one more, up to the max. */
 	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "1"))
-	int32 EnemyFirstWaveSize = 2;
+	int32 EnemyFirstWaveSize = 3;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Enemy|Army", meta = (ClampMin = "1"))
-	int32 EnemyMaxWaveSize = 6;
+	int32 EnemyMaxWaveSize = 8;
 };

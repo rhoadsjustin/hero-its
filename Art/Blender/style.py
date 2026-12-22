@@ -127,6 +127,8 @@ BUDGETS = {
     # One each: the whole ground sheet, and all the hill trees and grass together.
     'SM_Ground': 45000,
     'SM_Backdrop': 45000,
+    'SM_GearChest': 1500,
+    'SM_GearChestOpen': 1500,
 }
 WEAPON_BUDGET = 800
 

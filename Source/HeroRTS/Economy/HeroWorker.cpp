@@ -10,6 +10,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Gear/HeroGear.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "HeroRTS.h"
@@ -294,7 +295,7 @@ void AHeroWorker::StepGather(float DeltaSeconds)
 			SetWorkerState(Carried.Get(WorkingResource) > 0 ? EWorkerState::Returning : EWorkerState::MovingToNode);
 			break;
 		}
-		GatherTimer += DeltaSeconds;
+		GatherTimer += DeltaSeconds * HeroGear::GetGatherSpeed(GetOwningPlayer());
 		if (GatherTimer >= GatherSeconds)
 		{
 			GatherTimer = 0.f;

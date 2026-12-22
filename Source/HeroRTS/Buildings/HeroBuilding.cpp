@@ -106,6 +106,12 @@ FResourceAmount AHeroBuilding::GetCostOf(TSubclassOf<AHeroBuilding> BuildingClas
 	return CDO ? CDO->Cost : FResourceAmount();
 }
 
+UStaticMesh* AHeroBuilding::GetArtMeshOf(TSubclassOf<AHeroBuilding> BuildingClass)
+{
+	const AHeroBuilding* CDO = BuildingClass ? BuildingClass->GetDefaultObject<AHeroBuilding>() : nullptr;
+	return CDO && !CDO->ArtMesh.IsNull() ? CDO->ArtMesh.LoadSynchronous() : nullptr;
+}
+
 FVector AHeroBuilding::GetFootprintOf(TSubclassOf<AHeroBuilding> BuildingClass)
 {
 	const AHeroBuilding* CDO = BuildingClass ? BuildingClass->GetDefaultObject<AHeroBuilding>() : nullptr;

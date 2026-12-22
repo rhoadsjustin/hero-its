@@ -160,6 +160,9 @@ private:
 	TObjectPtr<UAnimSequence> ActionAnim;
 
 	float ActionTimeLeft = 0.f;
+	float MeasuredSpeed = 0.f;
+	FVector LastLocation = FVector::ZeroVector;
+	bool bHasLastLocation = false;
 	bool bApplied = false;
 	bool bWorking = false;
 	bool bDead = false;

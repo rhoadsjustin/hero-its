@@ -6,6 +6,8 @@
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Gear/GearCache.h"
+#include "Gear/GearGuard.h"
 #include "Hero/HeroCharacter.h"
 #include "HeroRTS.h"
 #include "Player/HeroPlayerController.h"
@@ -18,6 +20,14 @@
 #include "Buildings/HeroBuilding.h"
 #include "Units/HeroUnit.h"
 #include "TimerManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	/** Set by a restart so the next match begins at once. Lives across the map reload. */
+	bool bRestartedMatch = false;
+}
 
 AHeroRTSGameMode::AHeroRTSGameMode()
 {
@@ -65,6 +75,48 @@ void AHeroRTSGameMode::StartPlay()
 	}
 	SpawnResourceNodesIfMissing();
 	SpawnStandInsIfMissing();
+	SpawnGear();
+
+	const bool bRestarted = bRestartedMatch;
+	bRestartedMatch = false;
+	if (WantsStartScreen(FCommandLine::Get(), GetNetMode() == NM_Standalone, bRestarted))
+	{
+		if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
+		{
+			GS->SetWaitingToStart(true);
+		}
+		// A few frames in, so the hero stands on the ground and the camera is behind him.
+		FTimerHandle Handle;
+		GetWorldTimerManager().SetTimer(Handle, this, &ThisClass::ShowStartScreen, 0.2f, false);
+	}
+}
+
+bool AHeroRTSGameMode::WantsStartScreen(const TCHAR* CommandLine, bool bStandalone, bool bRestarted)
+{
+	if (FParse::Param(CommandLine, TEXT("HeroStartScreen")))
+	{
+		return !bRestarted;
+	}
+	for (const TCHAR* Scripted : { TEXT("HeroPlaytest"), TEXT("HeroNetCheck"), TEXT("HeroArtShowcase"), TEXT("HeroSkipStart") })
+	{
+		if (FParse::Param(CommandLine, Scripted))
+		{
+			return false;
+		}
+	}
+	return bStandalone && !bRestarted;
+}
+
+void AHeroRTSGameMode::ShowStartScreen()
+{
+	APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!RequestPause(PC, true))
+	{
+		if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
+		{
+			GS->SetWaitingToStart(false);
+		}
+	}
 }
 
 void AHeroRTSGameMode::HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer)
@@ -268,6 +320,10 @@ int32 AHeroRTSGameMode::GetXPForKill(const AActor* Victim) const
 	if (Victim->IsA<ATargetDummy>())
 	{
 		return Settings->XPForTargetDummy;
+	}
+	if (Victim->IsA<AGearGuard>())
+	{
+		return UHeroGearSettings::Get().XPForGuard;
 	}
 	// GUESS: anything else that moves is a unit; anything that does not is a building.
 	return Victim->IsA<APawn>() ? Settings->XPForUnit : Settings->XPForBuilding;
@@ -558,6 +614,10 @@ bool AHeroRTSGameMode::RequestPause(APlayerController* Requester, bool bPause)
 		// Anyone may resume.
 		const bool bWasPaused = IsPaused();
 		ClearPause();
+		if (AHeroRTSGameState* GS = GetGameState<AHeroRTSGameState>())
+		{
+			GS->SetWaitingToStart(false);
+		}
 		return bWasPaused && !IsPaused();
 	}
 	if (IsPaused() || !IsPauseAllowed(GetHumanPlayerCount(), bMatchOver))
@@ -576,6 +636,7 @@ bool AHeroRTSGameMode::RequestRestart(APlayerController* Requester)
 	}
 	UE_LOG(LogHeroRTS, Log, TEXT("%s restarts the match"), *GetNameSafe(Requester));
 	ClearPause();
+	bRestartedMatch = true;
 	// Reloads the current map on the server; clients follow (seamless travel is off).
 	World->ServerTravel(TEXT("?restart"), /*bAbsolute*/ false);
 	return true;
@@ -605,6 +666,22 @@ void AHeroRTSGameMode::SpawnResourceNodesIfMissing()
 	const FResourceAmount Total = SpawnResourceNodesAround(Origin, Forward);
 	UE_LOG(LogHeroRTS, Log, TEXT("Map has no resource nodes: laid out %d holding %d wood and %d stone"),
 		Settings->StartingResourceNodes.Num(), Total.Wood, Total.Stone);
+}
+
+void AHeroRTSGameMode::SpawnGear()
+{
+	FVector Origin = FVector::ZeroVector;
+	if (TActorIterator<APlayerStart> Start(GetWorld()); Start)
+	{
+		Origin = Start->GetActorLocation();
+	}
+	FVector Forward = GetDefault<UHeroRTSProgressionSettings>()->EnemyBaseOffset.GetSafeNormal2D();
+	if (Forward.IsNearlyZero())
+	{
+		Forward = FVector::ForwardVector;
+	}
+	FRandomStream Random(FMath::Rand());
+	AGearCache::SpawnAll(GetWorld(), Origin, Forward, Random);
 }
 
 FResourceAmount AHeroRTSGameMode::SpawnResourceNodesAround(const FVector& Origin, const FVector& Forward)

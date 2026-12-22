@@ -24,6 +24,8 @@ Cloud sessions compile with Epic's Linux engine image (UE 5.8.4), so no local ma
    45 GB on disk, roughly 10 minutes). It is skipped if the engine is already there.
 3. `scripts/cloud/build.sh` compiles `HeroRTSEditor` and `HeroRTS`, then loads the project in a
    headless editor and runs the `HeroRTS` automation tests.
+4. `scripts/cloud/package.sh` packages the game and plays a match in the packaged build. Windows packaging
+   and signing are in [docs/packaged-builds.md](docs/packaged-builds.md).
 
 ## Controls (first version)
 

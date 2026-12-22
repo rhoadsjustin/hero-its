@@ -12,6 +12,7 @@ Nothing here needs a GPU or the Blender UI.
 | Soldier (barracks unit) | `Content/Art/Characters/Soldier` | Short sword and round shield built in; Age 1 and Age 2 gear, three head variants each (`SK_Soldier[_A2][_V2/_V3]`); Idle, Walk, Attack, Death |
 | Worker | `Content/Art/Characters/Worker` | Hatchet and pack built in; three head variants; Idle, Walk, Work (chop), Death |
 | Warlord weapons | `Content/Art/Weapons` | Iron sword + round shield (Age 1), steel war axe + kite shield (Age 2), two-handed warhammer (Age 3) |
+| Gear | `Content/Art/Gear` | The gear chest (shut and open) and the six pieces of hero gear, about 0.8 m across |
 | Buildings | `Content/Art/Buildings` | Town hall (10x10 m), barracks (8x6 m), tower (3x3 m), sized to `FootprintExtent` |
 | Materials | `Content/Art/Materials` | `M_HeroArt` (vertex colour, alpha 0 = metal), `M_HeroArtTeam` (tinted by the `Color` parameter) |
 
@@ -36,6 +37,8 @@ scripts/cloud/art-showcase.sh     # optional: screenshots in Saved/Screenshots/L
 
 `import-art.sh` creates a Python 3.13 venv at `/opt/bpyenv` with `pip install bpy` the first time.
 It deletes and rebuilds `Content/Art`, so asset paths stay the same and code keeps working.
+To add or change a few static models without touching the other (binary) assets, name them:
+`ART_ONLY=GearChest,MusterHorn scripts/cloud/import-art.sh`.
 `art-showcase.sh` needs `apt-get install -y mesa-vulkan-drivers xvfb xauth` (run `apt-get update` first).
 
 ## Where things live
@@ -47,6 +50,7 @@ It deletes and rebuilds `Content/Art`, so asset paths stay the same and code kee
 - `Art/Blender/characters.py`: the three characters (every age and head variant, listed in
   `VARIANTS`), their skeleton, weapons and animations.
 - `Art/Blender/buildings.py`: the three buildings.
+- `Art/Blender/gear.py`: the gear chest and the hero gear.
 - `Art/Unreal/import_art.py`: makes the two materials and imports everything (legacy FBX importer, x100 scale).
 - `Source/HeroRTS/Art/HeroCharacterArtComponent`: puts the skinned model on an `ACharacter`, hides
   the placeholder, plays Idle/Walk/Work and one-shot actions, tints team slots, attaches the

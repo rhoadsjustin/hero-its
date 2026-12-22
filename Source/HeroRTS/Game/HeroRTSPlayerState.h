@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
 #include "Game/HeroRTSTypes.h"
+#include "Gear/HeroGear.h"
 #include "HeroRTSPlayerState.generated.h"
 
 /**
@@ -14,6 +15,7 @@
  * with TrySpend, progression sets age and hero level, and anything that cares listens to the delegates.
  */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeroRTSPlayerStateChanged, AHeroRTSPlayerState*);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnHeroRTSGearChanged, AHeroRTSPlayerState*, EHeroGear /*Added*/);
 
 UCLASS()
 class HERORTS_API AHeroRTSPlayerState : public APlayerState
@@ -68,6 +70,20 @@ public:
 	/** Server only. */
 	void SetTeamId(uint8 NewTeamId);
 
+	// --- Gear (kept until the match ends, also through hero deaths) ---
+
+	UFUNCTION(BlueprintPure, Category = "Gear")
+	bool HasGear(EHeroGear Gear) const { return (GearMask & GearBit(Gear)) != 0; }
+
+	/** Everything the player holds, in enum order. */
+	TArray<EHeroGear> GetGear() const;
+
+	/** Server only. Returns false if the player already has it. */
+	bool GrantGear(EHeroGear Gear);
+
+	/** The newest piece, for the pickup message (Count before the first). */
+	EHeroGear GetLastGear() const { return LastGear; }
+
 	// --- Respawn ---
 
 	/**
@@ -94,6 +110,8 @@ public:
 	FOnHeroRTSPlayerStateChanged OnResourcesChanged;
 	FOnHeroRTSPlayerStateChanged OnFactionAgeChanged;
 	FOnHeroRTSPlayerStateChanged OnHeroLevelChanged;
+	/** Once per piece gained, on the server and every client. */
+	FOnHeroRTSGearChanged OnGearChanged;
 
 protected:
 	/**
@@ -124,6 +142,13 @@ protected:
 	UPROPERTY(Replicated)
 	float RespawnServerTime = -1.f;
 
+	/** One bit per EHeroGear. */
+	UPROPERTY(ReplicatedUsing = OnRep_GearMask)
+	uint8 GearMask = 0;
+
+	UFUNCTION()
+	void OnRep_GearMask(uint8 OldMask);
+
 	UFUNCTION()
 	void OnRep_Resources() { OnResourcesChanged.Broadcast(this); }
 
@@ -134,4 +159,15 @@ protected:
 	void OnRep_HeroLevel() { OnHeroLevelChanged.Broadcast(this); }
 
 	void NotifyOwningController();
+
+private:
+	static constexpr uint8 GearBit(EHeroGear Gear)
+	{
+		return Gear < EHeroGear::Count ? static_cast<uint8>(1u << static_cast<uint8>(Gear)) : 0;
+	}
+	static_assert(static_cast<int32>(EHeroGear::Count) <= 8, "GearMask is a uint8");
+
+	void NotifyGearAdded(EHeroGear Gear);
+
+	EHeroGear LastGear = EHeroGear::Count;
 };

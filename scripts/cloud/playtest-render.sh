@@ -8,6 +8,8 @@ set -uo pipefail
 ENGINE="${UE_ROOT:-/opt/ue-rootfs/home/ue4/UnrealEngine}"
 DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 EVERY="${1:-15}"
+# Extra bot arguments, for example: PLAYTEST_ARGS="-HeroPlaytestGearFirst" MAX_SECONDS=45
+MAX="${MAX_SECONDS:-900}"
 LOG=/tmp/herorts-playtest-render.log
 RUNAS=$(getent passwd 1000 | cut -d: -f1)
 chown -R 1000:1000 "$DIR"
@@ -19,7 +21,7 @@ su -s /bin/bash "$RUNAS" -c "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.js
   timeout 10800 '$ENGINE/Engine/Binaries/Linux/UnrealEditor' '$DIR/HeroRTS.uproject' -game -vulkan \
   -SkipVulkanProfileCheck -AllowCPUDevices -AllowSoftwareRendering -ResX=960 -ResY=540 -windowed -nosound \
   -unattended -nosplash -stdout -FullStdOutLogOutput -benchmark -fps=6 -HeroPlaytest -HeroPlaytestShots \
-  -HeroPlaytestShotEvery=$EVERY -HeroPlaytestMaxSeconds=900 \
+  -HeroPlaytestShotEvery=$EVERY -HeroPlaytestMaxSeconds=$MAX ${PLAYTEST_ARGS:-} \
   '-ExecCmds=r.MotionBlurQuality 0,r.DepthOfFieldQuality 0' \
   '-ini:Engine:$RS:r.DynamicGlobalIlluminationMethod=0,$RS:r.ReflectionMethod=0,$RS:r.Shadow.Virtual.Enable=0'" > "$LOG" 2>&1
 cp -a "$CFG/." "$DIR/Config/"

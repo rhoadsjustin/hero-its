@@ -50,6 +50,9 @@ Cross-links between the tracks:
 
 The intent is that neither track can be ignored: a pure fighter stalls on gear, and a pure builder cannot field a large army.
 
+### Hero gear
+- **Decided 2026-12-21:** a small set of gear for V1 (six pieces, half for battle and half for command), found at random in guarded chests on the map and kept for one match. No rarities or inventory screen in V1. The pieces and numbers are guesses; see docs/gear.md.
+
 ### Win condition
 - The hero **respawns at the base while the faction's town hall stands**.
 - To win: **raze the enemy town hall, then kill the enemy hero**.

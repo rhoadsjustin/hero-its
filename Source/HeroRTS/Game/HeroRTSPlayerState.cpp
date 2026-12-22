@@ -22,6 +22,7 @@ void AHeroRTSPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME(AHeroRTSPlayerState, TeamId);
 	DOREPLIFETIME(AHeroRTSPlayerState, MatchStats);
 	DOREPLIFETIME(AHeroRTSPlayerState, RespawnServerTime);
+	DOREPLIFETIME(AHeroRTSPlayerState, GearMask);
 }
 
 void AHeroRTSPlayerState::SetViewMode(EHeroViewMode NewMode)
@@ -150,6 +151,48 @@ void AHeroRTSPlayerState::RecordGathered(const FResourceAmount& Amount)
 		MatchStats.Gathered.Wood += FMath::Max(0, Amount.Wood);
 		MatchStats.Gathered.Stone += FMath::Max(0, Amount.Stone);
 	}
+}
+
+TArray<EHeroGear> AHeroRTSPlayerState::GetGear() const
+{
+	TArray<EHeroGear> Held;
+	for (int32 i = 0; i < HeroGear::Num; ++i)
+	{
+		if (HasGear(static_cast<EHeroGear>(i)))
+		{
+			Held.Add(static_cast<EHeroGear>(i));
+		}
+	}
+	return Held;
+}
+
+bool AHeroRTSPlayerState::GrantGear(EHeroGear Gear)
+{
+	if (!HasAuthority() || Gear >= EHeroGear::Count || HasGear(Gear))
+	{
+		return false;
+	}
+	GearMask |= GearBit(Gear);
+	ForceNetUpdate();
+	NotifyGearAdded(Gear);
+	return true;
+}
+
+void AHeroRTSPlayerState::OnRep_GearMask(uint8 OldMask)
+{
+	for (const EHeroGear Gear : GetGear())
+	{
+		if (!(OldMask & GearBit(Gear)))
+		{
+			NotifyGearAdded(Gear);
+		}
+	}
+}
+
+void AHeroRTSPlayerState::NotifyGearAdded(EHeroGear Gear)
+{
+	LastGear = Gear;
+	OnGearChanged.Broadcast(this, Gear);
 }
 
 void AHeroRTSPlayerState::SetRespawnTime(float ServerTime)

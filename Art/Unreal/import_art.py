@@ -68,11 +68,12 @@ def make_material(name, team):
     return m
 
 
-# HERO_ART_ONLY=Environment (import-art.sh --environment) leaves every other asset untouched.
-ONLY_ENVIRONMENT = os.environ.get('HERO_ART_ONLY') == 'Environment'
-if ONLY_ENVIRONMENT:
+# With ART_ONLY (see import-art.sh) the committed materials and all other assets are left untouched.
+if os.environ.get('ART_ONLY'):
     MAT_ART = unreal.load_asset(ROOT + '/Materials/M_HeroArt')
     MAT_TEAM = unreal.load_asset(ROOT + '/Materials/M_HeroArtTeam')
+    if not MAT_ART or not MAT_TEAM:
+        raise RuntimeError('ART_ONLY needs the materials already in Content/Art (git lfs pull)')
 else:
     MAT_ART = make_material('M_HeroArt', False)
     MAT_TEAM = make_material('M_HeroArtTeam', True)
@@ -195,6 +196,9 @@ def import_anim(fbx, dest, skeleton):
     raise RuntimeError('No animation imported from ' + fbx)
 
 
+GEAR = ('GearChest', 'GearChestOpen', 'RuneWhetstone', 'BearhideCloak', 'StormGauntlet',
+        'JarlsBanner', 'StewardsRing', 'MusterHorn')
+
 files = sorted(os.listdir(SRC))
 ENVIRONMENT = ('SM_Pine', 'SM_Stone', 'SM_Outcrop', 'SM_OldRing', 'SM_Shrine', 'SM_Ruin', 'SM_Ground', 'SM_Backdrop')
 # SK_<Name>.fbx is a character's plain mesh; SK_<Name>_A2.fbx, SK_<Name>_V2.fbx and
@@ -221,10 +225,19 @@ for f in files:
         import_skeletal(os.path.join(SRC, f), '%s/Characters/%s' % (ROOT, name), skeletons[name])
 for f in files:
     if f.startswith('SM_') and f.endswith('.fbx'):
+        name = f[3:-4]
         environment = f.startswith(ENVIRONMENT)
-        if ONLY_ENVIRONMENT and not environment:
+        if os.environ.get('ART_ONLY') == 'Environment' and not environment:
             continue
-        sub = 'Environment' if environment else 'Buildings' if f[3:-4] in ('TownHall', 'Barracks', 'Tower') else 'Weapons'
+        if environment:
+            sub = 'Environment'
+        elif name in ('TownHall', 'Barracks', 'Tower'):
+            sub = 'Buildings'
+        elif name in GEAR:
+            sub = 'Gear'
+        else:
+            sub = 'Weapons'
         import_static(os.path.join(SRC, f), '%s/%s' % (ROOT, sub), exact_collision=environment)
-eal.save_directory(ROOT + ('/Environment' if ONLY_ENVIRONMENT else ''))
+if not os.environ.get('ART_ONLY'):
+    eal.save_directory(ROOT)
 log('IMPORT OK')

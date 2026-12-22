@@ -35,6 +35,9 @@ public:
 	/** Places the rig over a point (for example the hero) facing a yaw. */
 	void FocusOn(const FVector& GroundLocation, float Yaw);
 
+	/** Moves the focus point to a spot, keeping the current yaw and zoom (jump to hero / base). */
+	void MoveFocusTo(const FVector& GroundLocation);
+
 	/** 0 when fully zoomed in, 1 when fully zoomed out. Used to scale pan speed. */
 	float GetZoomAlpha() const;
 

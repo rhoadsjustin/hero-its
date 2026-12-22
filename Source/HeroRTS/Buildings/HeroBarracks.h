@@ -95,5 +95,9 @@ protected:
 	UPROPERTY(Replicated)
 	float CurrentUnitStartTime = -1.f;
 
+	/** How long the unit in training takes: TrainSeconds, less with a Muster Horn. */
+	UPROPERTY(Replicated)
+	float CurrentUnitTrainSeconds = 0.f;
+
 	FTimerHandle TrainTimer;
 };

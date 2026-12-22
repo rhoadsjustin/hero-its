@@ -118,6 +118,42 @@ protected:
 	FVector StartLocation = FVector::ZeroVector;
 	FVector EnemyBase = FVector::ZeroVector;
 
+	// --- Gamepad mode (-HeroPlaytestGamepad): every command goes through pad buttons and the
+	// left stick, the way a player on an Xbox controller would do it. ---
+	enum class EPadPhase : uint8 { None, Pan, Open, Confirm, Verify, OrderSelect, OrderPan, OrderCheck };
+	struct FPadJob
+	{
+		EPadPhase Phase = EPadPhase::None;
+		int32 Index = INDEX_NONE;
+		FString Name;
+		FVector Target = FVector::ZeroVector;
+		float Started = 0.f;
+		float PhaseStart = 0.f;
+		int32 CountBefore = 0;
+	};
+	bool bGamepad = false;
+	FPadJob PadJob;
+	/** Left stick value sent every frame while panning the reticle. */
+	FVector2D PadStick = FVector2D::ZeroVector;
+	bool bPadStickNonZero = false;
+	bool bPadPanning = false;
+	bool bPadArrived = false;
+	float PadPanTolerance = 100.f;
+	FVector PadPanTarget = FVector::ZeroVector;
+	TArray<FVector> PadBadSpots;
+	bool bPadPlaceGaveUp = false;
+	int32 PadButtonPresses = 0;
+	float LastPadPlaceStep = -1.f;
+	int32 PadPlacements = 0;
+	int32 PadOrders = 0;
+
+	FKey PadFor(const FKey& Key) const;
+	void SetPadPanTarget(const FVector& Target, float Tolerance);
+	void PumpStick();
+	bool TryPlaceWithPad(int32 Index, const TCHAR* Name, const FVector& Preferred);
+	void ThinkPadOrder();
+	void ResetPadJob();
+
 	// Key presses waiting to be released next frame.
 	TArray<FKey> HeldKeys;
 	TArray<FKey> QueuedKeys;
@@ -187,6 +223,18 @@ protected:
 	int32 AgeKeyFailures = 0;
 	FResourceAmount AgeCostBefore;
 	float RaidStartTime = -1.f;
+
+	// --- Gear chests ---
+	/** Goes for the nearest chest between the respawn test and the assault. Null when there is none to take. */
+	AActor* PickGearGoal();
+	void ThinkGear();
+	UPROPERTY(Transient) TObjectPtr<class AGearCache> GearChest;
+	int32 GearHeld = 0;
+	float GearStartTime = -1.f;
+	bool bGearDone = false;
+	bool bGearOpenSeen = false;
+	/** -HeroPlaytestGearFirst: go for a chest as soon as the town hall stands (short gear-only runs). */
+	bool bGearFirst = false;
 };
 
 /** Spawns the playtest bot when the game starts with -HeroPlaytest. */

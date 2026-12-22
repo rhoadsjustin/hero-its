@@ -12,6 +12,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/DamageType.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Gear/HeroGear.h"
 #include "Hero/HeroCharacter.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -172,7 +173,10 @@ UWarlordAbility_ShieldBash::UWarlordAbility_ShieldBash()
 
 float UWarlordAbility_ShieldBash::GetCooldownSeconds() const
 {
-	return UWarlordCombatSettings::Get().ShieldBashCooldown;
+	// No actor info on the class default object, which UI code may ask.
+	const AHeroCharacter* Hero = CurrentActorInfo ? GetHero() : nullptr;
+	return UWarlordCombatSettings::Get().ShieldBashCooldown
+		* HeroGear::GetBashCooldownScale(Hero ? Hero->GetPlayerState<AHeroRTSPlayerState>() : nullptr);
 }
 
 void UWarlordAbility_ShieldBash::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
@@ -193,9 +197,11 @@ void UWarlordAbility_ShieldBash::ActivateAbility(const FGameplayAbilitySpecHandl
 		const TArray<AActor*> Targets = UWarlordCombatLibrary::FindTargetsInArc(Hero, Settings.ShieldBashRange,
 			Settings.ShieldBashArcDegrees, Settings.ShieldBashMaxTargets);
 		const float Damage = Settings.ShieldBashDamage * UWarlordCombatLibrary::GetOutgoingDamageMultiplier(Hero);
+		const float StunSeconds = Settings.ShieldBashStunSeconds
+			+ HeroGear::GetBonusStunSeconds(Hero->GetPlayerState<AHeroRTSPlayerState>());
 		for (AActor* Target : Targets)
 		{
-			UWarlordCombatLibrary::ApplyStun(Hero, Target, Settings.ShieldBashStunSeconds);
+			UWarlordCombatLibrary::ApplyStun(Hero, Target, StunSeconds);
 			if (Damage > 0.f)
 			{
 				UGameplayStatics::ApplyDamage(Target, Damage, Hero->GetController(), Hero, UDamageType::StaticClass());

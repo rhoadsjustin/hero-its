@@ -9,6 +9,7 @@ class AController;
 class AHeroBuilding;
 class AHeroRTSPlayerState;
 class UBoxComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnHeroBuildingEvent, AHeroBuilding*);
@@ -68,6 +69,9 @@ public:
 	float Repair(float Amount);
 
 	const FResourceAmount& GetCost() const { return Cost; }
+
+	/** The model a building class uses, or null when it has none. */
+	static UStaticMesh* GetArtMeshOf(TSubclassOf<AHeroBuilding> BuildingClass);
 
 	/** Half size of the building's box, in cm. Placement checks use the same box. */
 	const FVector& GetFootprintExtent() const { return FootprintExtent; }

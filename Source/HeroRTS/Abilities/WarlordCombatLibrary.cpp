@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "Abilities/WarlordCombatSettings.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Gear/HeroGear.h"
 #include "Hero/HeroCharacter.h"
 #include "GameFramework/Pawn.h"
 #include "GenericTeamAgentInterface.h"
@@ -217,7 +218,7 @@ bool UWarlordCombatLibrary::IsStunned(const AActor* Target)
 float UWarlordCombatLibrary::GetOutgoingDamageMultiplier(const AActor* Attacker)
 {
 	const UWarCryBuffComponent* Buff = Attacker ? Attacker->FindComponentByClass<UWarCryBuffComponent>() : nullptr;
-	return Buff ? Buff->GetMultiplier() : 1.f;
+	return (Buff ? Buff->GetMultiplier() : 1.f) * HeroGear::GetDamageMultiplier(Attacker);
 }
 
 float UWarlordCombatLibrary::GetBuildingDamageMultiplier(const AActor* DamageCauser)

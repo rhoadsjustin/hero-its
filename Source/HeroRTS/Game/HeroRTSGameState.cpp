@@ -7,6 +7,7 @@ void AHeroRTSGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AHeroRTSGameState, TeamOutcomes);
 	DOREPLIFETIME(AHeroRTSGameState, WinningTeam);
+	DOREPLIFETIME(AHeroRTSGameState, bWaitingToStart);
 	DOREPLIFETIME(AHeroRTSGameState, MatchStartServerTime);
 	DOREPLIFETIME(AHeroRTSGameState, MatchEndServerTime);
 }

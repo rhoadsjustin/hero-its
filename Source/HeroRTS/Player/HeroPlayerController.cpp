@@ -2,7 +2,6 @@
 
 #include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -15,7 +14,16 @@
 #include "InputModifiers.h"
 #include "Player/CommandViewCamera.h"
 #include "Game/HeroRTSGameState.h"
+#include "Feedback/HeroFeedbackSubsystem.h"
+#include "UI/HeroMenuComponent.h"
 #include "Units/ArmyCommandComponent.h"
+#include "Buildings/HeroTownHall.h"
+#include "Economy/ResourceNode.h"
+#include "Units/HeroUnit.h"
+#include "Units/UnitTeams.h"
+#include "Camera/CameraComponent.h"
+#include "EngineUtils.h"
+#include "InputKeyEventArgs.h"
 
 namespace HeroInput
 {
@@ -61,6 +69,7 @@ AHeroPlayerController::AHeroPlayerController()
 	DefaultMouseCursor = EMouseCursor::Default;
 
 	ArmyCommand = CreateDefaultSubobject<UArmyCommandComponent>(TEXT("ArmyCommand"));
+	Menu = CreateDefaultSubobject<UHeroMenuComponent>(TEXT("Menu"));
 }
 
 AHeroCharacter* AHeroPlayerController::GetHero() const
@@ -102,12 +111,13 @@ void AHeroPlayerController::BuildDefaultInput()
 	CommandOrderAction    = MakeAction(this, TEXT("IA_CommandOrder"), EInputActionValueType::Boolean);
 	CommandSelectArmyAction = MakeAction(this, TEXT("IA_CommandSelectArmy"), EInputActionValueType::Boolean);
 	CommandSelectIdleWorkersAction = MakeAction(this, TEXT("IA_CommandSelectIdleWorkers"), EInputActionValueType::Boolean);
+	CommandClearSelectionAction = MakeAction(this, TEXT("IA_CommandClearSelection"), EInputActionValueType::Boolean);
+	CommandSelectOnScreenAction = MakeAction(this, TEXT("IA_CommandSelectOnScreen"), EInputActionValueType::Boolean);
+	CommandJumpToHeroAction     = MakeAction(this, TEXT("IA_CommandJumpToHero"), EInputActionValueType::Boolean);
+	CommandJumpToTownHallAction = MakeAction(this, TEXT("IA_CommandJumpToTownHall"), EInputActionValueType::Boolean);
 
-	MenuAction    = MakeAction(this, TEXT("IA_Menu"), EInputActionValueType::Boolean);
-	RestartAction = MakeAction(this, TEXT("IA_Restart"), EInputActionValueType::Boolean);
-	// Both must work while the game is paused.
+	MenuAction = MakeAction(this, TEXT("IA_Menu"), EInputActionValueType::Boolean);
 	MenuAction->bTriggerWhenPaused = true;
-	RestartAction->bTriggerWhenPaused = true;
 
 	// Always active: the toggle itself.
 	// GUESS: Tab on keyboard, the View button (left "special" button) on an Xbox pad.
@@ -119,12 +129,6 @@ void AHeroPlayerController::BuildDefaultInput()
 	GlobalContext->MapKey(MenuAction, EKeys::Escape);
 	GlobalContext->MapKey(MenuAction, EKeys::P);
 	GlobalContext->MapKey(MenuAction, EKeys::Gamepad_Special_Right);
-
-	// Only while paused or after the match: Enter or A restarts. Outranks every other context,
-	// so A doesn't also jump or select underneath the menu.
-	MenuContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Menu"));
-	MenuContext->MapKey(RestartAction, EKeys::Enter);
-	MenuContext->MapKey(RestartAction, EKeys::Gamepad_FaceButton_Bottom);
 
 	// Third person: same bindings as the UE5 third-person template.
 	ThirdPersonContext = NewObject<UInputMappingContext>(this, TEXT("IMC_ThirdPerson"));
@@ -138,8 +142,10 @@ void AHeroPlayerController::BuildDefaultInput()
 	// Command view.
 	// Keyboard and mouse: WASD or screen edge to pan, wheel to zoom, Q/E to rotate,
 	// left click to select, right click to order.
-	// GUESS (gamepad, an open question in the handoff): left stick pans, right stick X rotates,
-	// triggers zoom, A selects and X orders at the screen centre.
+	// GUESS (gamepad): left stick pans, right stick X rotates, triggers zoom. A reticle at the
+	// screen centre is the cursor: tap A selects under it, hold A paints a selection while you
+	// pan, X orders, B clears the selection, RB selects everything on screen, L3 / R3 jump the
+	// camera to the hero / town hall.
 	CommandContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Command"));
 	MapWASD(this, CommandContext, CommandPanAction);
 	CommandContext->MapKey(CommandPanAction, EKeys::Gamepad_Left2D);
@@ -159,6 +165,14 @@ void AHeroPlayerController::BuildDefaultInput()
 	CommandContext->MapKey(CommandSelectArmyAction, EKeys::Gamepad_LeftShoulder);
 	CommandContext->MapKey(CommandSelectIdleWorkersAction, EKeys::X);
 	CommandContext->MapKey(CommandSelectIdleWorkersAction, EKeys::Gamepad_DPad_Left);
+	// B: the building ghost's cancel outranks this while a ghost is up.
+	CommandContext->MapKey(CommandClearSelectionAction, EKeys::Gamepad_FaceButton_Right);
+	// RB: the ghost's rotate outranks this while a ghost is up.
+	CommandContext->MapKey(CommandSelectOnScreenAction, EKeys::Gamepad_RightShoulder);
+	CommandContext->MapKey(CommandJumpToHeroAction, EKeys::H);
+	CommandContext->MapKey(CommandJumpToHeroAction, EKeys::Gamepad_LeftThumbstick);
+	CommandContext->MapKey(CommandJumpToTownHallAction, EKeys::Home);
+	CommandContext->MapKey(CommandJumpToTownHallAction, EKeys::Gamepad_RightThumbstick);
 }
 
 void AHeroPlayerController::SetupInputComponent()
@@ -186,7 +200,7 @@ void AHeroPlayerController::SetupInputComponent()
 
 	Input->BindAction(ToggleViewAction, ETriggerEvent::Started, this, &ThisClass::OnToggleView);
 	Input->BindAction(MenuAction, ETriggerEvent::Started, this, &ThisClass::OnMenu);
-	Input->BindAction(RestartAction, ETriggerEvent::Started, this, &ThisClass::OnRestart);
+	Menu->SetupInput();
 
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::OnMove);
 	Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::OnLook);
@@ -202,6 +216,10 @@ void AHeroPlayerController::SetupInputComponent()
 	Input->BindAction(CommandSelectArmyAction, ETriggerEvent::Started, this, &ThisClass::OnCommandSelectArmy);
 	Input->BindAction(CommandSelectIdleWorkersAction, ETriggerEvent::Started, this, &ThisClass::OnCommandSelectIdleWorkers);
 	Input->BindAction(CommandOrderAction, ETriggerEvent::Started, this, &ThisClass::OnCommandOrder);
+	Input->BindAction(CommandClearSelectionAction, ETriggerEvent::Started, this, &ThisClass::OnCommandClearSelection);
+	Input->BindAction(CommandSelectOnScreenAction, ETriggerEvent::Started, this, &ThisClass::OnCommandSelectOnScreen);
+	Input->BindAction(CommandJumpToHeroAction, ETriggerEvent::Started, this, &ThisClass::OnCommandJumpToHero);
+	Input->BindAction(CommandJumpToTownHallAction, ETriggerEvent::Started, this, &ThisClass::OnCommandJumpToTownHall);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -259,6 +277,7 @@ void AHeroPlayerController::ApplyViewMode(EHeroViewMode NewMode)
 	PendingZoomAxis = 0.f;
 	PendingRotate = 0.f;
 	bSelectHeld = false;
+	bPaintSelecting = false;
 
 	if (NewMode == EHeroViewMode::Command)
 	{
@@ -283,7 +302,7 @@ void AHeroPlayerController::ApplyViewMode(EHeroViewMode NewMode)
 			Subsystem->AddMappingContext(CommandContext, 0);
 		}
 
-		bShowMouseCursor = true;
+		bShowMouseCursor = !bUsingGamepad;
 		FInputModeGameAndUI InputMode;
 		InputMode.SetHideCursorDuringCapture(false);
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockInFullscreen);
@@ -400,10 +419,11 @@ void AHeroPlayerController::OnCommandRotate(const FInputActionValue& Value)
 void AHeroPlayerController::OnCommandSelect(const FInputActionValue& Value)
 {
 	// With a mouse, wait for the release: a short click selects what is under the cursor, a
-	// drag selects everything in the box. On a pad (no cursor) select at once.
+	// drag selects everything in the box. On a pad select at once under the reticle, then keep
+	// adding what passes under it for as long as A is held (paint select).
 	float MouseX = 0.f;
 	float MouseY = 0.f;
-	if (bShowMouseCursor && GetMousePosition(MouseX, MouseY))
+	if (!bUsingGamepad && bShowMouseCursor && GetMousePosition(MouseX, MouseY))
 	{
 		SelectPressPosition = FVector2D(MouseX, MouseY);
 		bSelectHeld = true;
@@ -414,6 +434,33 @@ void AHeroPlayerController::OnCommandSelect(const FInputActionValue& Value)
 	if (GetCommandCursorHit(Hit))
 	{
 		ArmyCommand->HandleSelectClick(Hit, false);
+	}
+	bPaintSelecting = bUsingGamepad;
+}
+
+float AHeroPlayerController::GetPaintSelectRadius() const
+{
+	const float Alpha = CommandCamera ? CommandCamera->GetZoomAlpha() : 0.f;
+	return FMath::Lerp(PaintSelectRadiusNear, PaintSelectRadiusFar, Alpha);
+}
+
+void AHeroPlayerController::TickPaintSelect()
+{
+	if (!bPaintSelecting)
+	{
+		return;
+	}
+	if (!IsInCommandView() || !IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom))
+	{
+		// Released (or the view changed) without a Completed event reaching us.
+		bPaintSelecting = false;
+		ArmyCommand->ApplyPriorityToSelection();
+		return;
+	}
+	FHitResult Hit;
+	if (GetCommandCursorHit(Hit))
+	{
+		ArmyCommand->AddNearGround(Hit.ImpactPoint, GetPaintSelectRadius());
 	}
 }
 
@@ -432,6 +479,12 @@ bool AHeroPlayerController::GetSelectionBox(FVector2D& OutCornerA, FVector2D& Ou
 
 void AHeroPlayerController::OnCommandSelectReleased(const FInputActionValue& Value)
 {
+	if (bPaintSelecting)
+	{
+		bPaintSelecting = false;
+		ArmyCommand->ApplyPriorityToSelection();
+		return;
+	}
 	if (!bSelectHeld)
 	{
 		return;
@@ -454,8 +507,6 @@ void AHeroPlayerController::OnCommandSelectReleased(const FInputActionValue& Val
 		return;
 	}
 	ArmyCommand->HandleSelectClick(Hit, bAdditive);
-	DrawDebugCircle(GetWorld(), Hit.ImpactPoint + FVector(0, 0, 5), 60.f, 24, FColor::Cyan,
-		false, 0.75f, 0, 4.f, FVector::YAxisVector, FVector::XAxisVector, false);
 }
 
 void AHeroPlayerController::OnCommandSelectArmy(const FInputActionValue& Value)
@@ -468,6 +519,144 @@ void AHeroPlayerController::OnCommandSelectIdleWorkers(const FInputActionValue& 
 	ArmyCommand->SelectIdleWorkers();
 }
 
+void AHeroPlayerController::OnCommandClearSelection(const FInputActionValue& Value)
+{
+	bPaintSelecting = false;
+	ArmyCommand->ClearSelection();
+}
+
+void AHeroPlayerController::OnCommandSelectOnScreen(const FInputActionValue& Value)
+{
+	int32 SizeX = 0;
+	int32 SizeY = 0;
+	GetViewportSize(SizeX, SizeY);
+	if (SizeX > 0 && SizeY > 0)
+	{
+		ArmyCommand->SelectInScreenRect(FVector2D::ZeroVector, FVector2D(SizeX, SizeY), false);
+	}
+}
+
+void AHeroPlayerController::OnCommandJumpToHero(const FInputActionValue& Value)
+{
+	JumpCameraToHero();
+}
+
+void AHeroPlayerController::OnCommandJumpToTownHall(const FInputActionValue& Value)
+{
+	JumpCameraToTownHall();
+}
+
+bool AHeroPlayerController::JumpCameraToHero()
+{
+	const APawn* Hero = GetPawn();
+	if (!CommandCamera || !Hero)
+	{
+		return false;
+	}
+	CommandCamera->MoveFocusTo(Hero->GetActorLocation() - FVector(0.f, 0.f, Hero->GetSimpleCollisionHalfHeight()));
+	return true;
+}
+
+bool AHeroPlayerController::JumpCameraToTownHall()
+{
+	const AHeroRTSPlayerState* PS = GetPlayerState<AHeroRTSPlayerState>();
+	if (!CommandCamera || !PS)
+	{
+		return false;
+	}
+	for (TActorIterator<AHeroTownHall> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeamId() == PS->GetTeamId() && !It->IsDestroyed())
+		{
+			CommandCamera->MoveFocusTo(It->GetActorLocation());
+			return true;
+		}
+	}
+	return false;
+}
+
+AActor* AHeroPlayerController::FindPadOrderSnap(UWorld* World, uint8 MyTeam, const FVector& Point, float Radius)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	AActor* Best = nullptr;
+	float BestDistSq = FMath::Square(Radius);
+	for (TActorIterator<APawn> It(World); It; ++It)
+	{
+		APawn* Pawn = *It;
+		if (!HeroRTSTeams::AreEnemies(MyTeam, HeroRTSTeams::GetTeamOf(Pawn)) || !AHeroUnit::IsAliveTarget(Pawn))
+		{
+			continue;
+		}
+		const float DistSq = FVector::DistSquared2D(Pawn->GetActorLocation(), Point);
+		if (DistSq <= BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Pawn;
+		}
+	}
+	return Best;
+}
+
+TOptional<bool> AHeroPlayerController::ClassifyInputDevice(const FKey& Key, EInputEvent Event, float Amount)
+{
+	// GUESS: a 0.25 dead zone so stick drift and tiny mouse jitter don't flip the mode.
+	constexpr float DeadZone = 0.25f;
+	if (Event == IE_Released)
+	{
+		return {};
+	}
+	if (Key.IsGamepadKey())
+	{
+		if (Key.IsAxis1D() || Key.IsAxis2D())
+		{
+			return FMath::Abs(Amount) > DeadZone ? TOptional<bool>(true) : TOptional<bool>();
+		}
+		return true;
+	}
+	// Checked before IsMouseButton: the engine flags the mouse axes as mouse "buttons" too.
+	if (Key == EKeys::MouseX || Key == EKeys::MouseY || Key.IsAxis2D())
+	{
+		// Mouse deltas are in pixels: a real move, not jitter.
+		return FMath::Abs(Amount) > 2.f ? TOptional<bool>(false) : TOptional<bool>();
+	}
+	if (Key.IsMouseButton() || Key == EKeys::MouseWheelAxis)
+	{
+		return false;
+	}
+	if (Key.IsAxis1D() || Key.IsTouch() || Key.IsGesture())
+	{
+		return {};
+	}
+	return false; // Any keyboard key.
+}
+
+bool AHeroPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	const TOptional<bool> Gamepad = ClassifyInputDevice(Params.Key, Params.Event, Params.AmountDepressed);
+	if (Gamepad.IsSet() && Gamepad.GetValue() != bUsingGamepad)
+	{
+		SetUsingGamepad(Gamepad.GetValue());
+	}
+	return Super::InputKey(Params);
+}
+
+void AHeroPlayerController::SetUsingGamepad(bool bGamepad)
+{
+	bUsingGamepad = bGamepad;
+	bSelectHeld = false;
+	if (!bGamepad)
+	{
+		bPaintSelecting = false;
+	}
+	if (AppliedViewMode == EHeroViewMode::Command)
+	{
+		bShowMouseCursor = !bGamepad;
+	}
+}
+
 void AHeroPlayerController::OnCommandOrder(const FInputActionValue& Value)
 {
 	FHitResult Hit;
@@ -476,10 +665,25 @@ void AHeroPlayerController::OnCommandOrder(const FInputActionValue& Value)
 		return;
 	}
 
+	// Pad: an order on bare ground next to an enemy goes to that enemy (see FindPadOrderSnap).
+	const AActor* HitActor = Hit.GetActor();
+	const bool bOnTarget = HitActor && (HitActor->IsA<APawn>() || HitActor->IsA<AHeroBuilding>() || HitActor->IsA<AResourceNode>());
+	if (bUsingGamepad && !bOnTarget)
+	{
+		const AHeroRTSPlayerState* PS = GetPlayerState<AHeroRTSPlayerState>();
+		if (AActor* Snap = PS ? FindPadOrderSnap(GetWorld(), PS->GetTeamId(), Hit.ImpactPoint, GetPaintSelectRadius()) : nullptr)
+		{
+			Hit.HitObjectHandle = FActorInstanceHandle(Snap);
+			Hit.Location = Hit.ImpactPoint = Snap->GetActorLocation();
+		}
+	}
+
 	// Local feedback right away; the server decides what the order actually does.
 	if (ArmyCommand->HandleOrderClick(Hit))
 	{
-		DrawDebugSphere(GetWorld(), Hit.ImpactPoint, 40.f, 12, FColor::Green, false, 0.75f);
+		const uint8 TargetTeam = HeroRTSTeams::GetTeamOf(Hit.GetActor());
+		const bool bAttack = TargetTeam != HeroRTSTeams::NoTeam && TargetTeam != HeroRTSTeams::GetTeamOf(this);
+		UHeroFeedbackSubsystem::OrderMarker(this, Hit.ImpactPoint, bAttack);
 	}
 }
 
@@ -487,12 +691,22 @@ bool AHeroPlayerController::GetCommandCursorHit(FHitResult& OutHit) const
 {
 	float MouseX = 0.f;
 	float MouseY = 0.f;
-	if (bShowMouseCursor && GetMousePosition(MouseX, MouseY))
+	if (!bUsingGamepad && bShowMouseCursor && GetMousePosition(MouseX, MouseY))
 	{
 		return GetHitResultAtScreenPosition(FVector2D(MouseX, MouseY), ECC_Visibility, false, OutHit);
 	}
 
-	// No mouse (gamepad): use the centre of the screen as the cursor.
+	// Gamepad (or no mouse): the reticle at the centre of the screen. A ray along the command
+	// camera's view gives the same point without needing the viewport size.
+	if (CommandCamera && CommandCamera->GetCamera() && GetWorld())
+	{
+		const UCameraComponent* Camera = CommandCamera->GetCamera();
+		const FVector Start = Camera->GetComponentLocation();
+		const FVector End = Start + Camera->GetForwardVector() * 100000.f;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(HeroCommandReticle), false);
+		Params.AddIgnoredActor(CommandCamera);
+		return GetWorld()->LineTraceSingleByChannel(OutHit, Start, End, ECC_Visibility, Params);
+	}
 	int32 SizeX = 0;
 	int32 SizeY = 0;
 	GetViewportSize(SizeX, SizeY);
@@ -508,9 +722,9 @@ void AHeroPlayerController::OnMenu(const FInputActionValue& Value)
 	ServerRequestPause(!IsPaused());
 }
 
-void AHeroPlayerController::OnRestart(const FInputActionValue& Value)
+bool AHeroPlayerController::IsMenuActive() const
 {
-	ServerRequestRestart();
+	return Menu && Menu->IsOpen();
 }
 
 void AHeroPlayerController::ServerRequestPause_Implementation(bool bPause)
@@ -529,30 +743,9 @@ void AHeroPlayerController::ServerRequestRestart_Implementation()
 	}
 }
 
-void AHeroPlayerController::UpdateMenuContext()
-{
-	if (!IsLocalController() || !MenuContext)
-	{
-		return;
-	}
-	const AHeroRTSGameState* GS = GetWorld()->GetGameState<AHeroRTSGameState>();
-	const bool bWant = IsPaused() || (GS && GS->IsMatchWon());
-	if (bWant == bMenuContextActive)
-	{
-		return;
-	}
-	if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
-		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
-	{
-		bMenuContextActive = bWant;
-		bWant ? Subsystem->AddMappingContext(MenuContext, 100) : Subsystem->RemoveMappingContext(MenuContext);
-	}
-}
-
 void AHeroPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
-	UpdateMenuContext();
 
 	if (AppliedViewMode != EHeroViewMode::Command || !CommandCamera)
 	{
@@ -561,7 +754,9 @@ void AHeroPlayerController::PlayerTick(float DeltaTime)
 
 	FVector2D Pan = PendingPan;
 
-	if (bEdgePanEnabled)
+	TickPaintSelect();
+
+	if (bEdgePanEnabled && !bUsingGamepad)
 	{
 		float MouseX = 0.f;
 		float MouseY = 0.f;

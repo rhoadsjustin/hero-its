@@ -6,6 +6,7 @@ player in `Source/HeroRTS/Playtest/`. Build first (`scripts/cloud/build.sh`), th
 ```
 scripts/cloud/playtest.sh            # up to 45 game minutes
 scripts/cloud/playtest.sh 900        # give up after 15 game minutes
+scripts/cloud/playtest.sh --gamepad  # the same match with Xbox pad buttons and the left stick only
 ```
 
 It runs `UnrealEditor-Cmd HeroRTS.uproject -game -nullrhi -benchmark -fps=30 -HeroPlaytest`, so the match
@@ -23,12 +24,16 @@ exists when `-HeroPlaytest` is on the command line, and is compiled out of shipp
    hero level 2), and fights raiders that come near the base.
 5. Watches the enemy's first attack wave hit the base and the tower and army deal with it.
 6. Kills its own hero once and checks the respawn at the town hall.
-7. Buys Age 2 with U, then attacks: the army clears the enemy's defenders, then the enemy town hall;
+7. Walks to the nearest gear chest, kills its guards and picks the gear up (`GearStart`, `GearTaken`).
+8. Buys Age 2 with U, then attacks: the army clears the enemy's defenders, then the enemy town hall;
    War Cry (F), Shield Bash (Q) on the enemy hero, until the game declares a winner.
 
 Real key presses go through `APlayerController::InputKey` (Tab, T, V, U, left click, Q, F). Placing
 buildings and ordering units call the functions a click ends in, because there is no cursor without a
 display.
+
+With `-HeroPlaytestGearFirst` on the command line it goes for the chest as soon as the town hall stands,
+for short runs that only look at gear.
 
 ## Scaffolding
 
@@ -48,6 +53,11 @@ lavapipe) on a virtual X display. It saves a screenshot every 15 game seconds an
 `Saved/Screenshots/LinuxEditor/HeroPlaytest/`. It manages about one frame a second, so a match takes about
 45 minutes. Install the driver and display once per container: `apt-get install -y mesa-vulkan-drivers xvfb xauth`.
 
+`scripts/cloud/ui-tour.sh [width] [height]` takes one picture of every screen instead (start, controls, first
+moment, fight, command view, selection, pause, enemy base, town hall falling, victory) in about five
+minutes, into `Saved/Screenshots/LinuxEditor/HeroUi/`. Run it after any HUD change and look at the
+pictures (they show pad prompts; add `-HeroUiTourKeys` in the script for keys): a headless run cannot tell you that text is missing.
+
 ## Two-player network check
 
 `scripts/cloud/nettest.sh` starts a listen server (the host player) and a client that joins it on
@@ -63,6 +73,7 @@ step at a time, and logs `NETCHECK|STEP|<name>|PASS` or `FAIL`:
 6. TrainWorker: V queues a worker at that town hall and the worker shows up.
 7. MoveHero: holding W moves the hero (server-authoritative movement).
 8. PauseRefused: P does not pause a two-player match.
+9. Gear: a piece of gear given on the host replicates to the client with its effect, and the map's chests are visible.
 
 The host logs `NETCHECK|HOST` lines (players, teams, the client's town hall). The script exits 0 only
 if the client's `NETCHECK|RESULT` is `PASS`. Logs: `/tmp/herorts-net-host.log`, `/tmp/herorts-net-client.log`.

@@ -68,6 +68,13 @@ public:
 	/** Server: pauses or resumes for Requester, if the rules allow it. Returns true if the state changed. */
 	bool RequestPause(APlayerController* Requester, bool bPause);
 
+	/**
+	 * Whether a match opens on the start screen: single-player only, and never for the scripted
+	 * runs (playtest bot, network check, art showcase) or after a restart. CommandLine may force it
+	 * with -HeroStartScreen or skip it with -HeroSkipStart.
+	 */
+	static bool WantsStartScreen(const TCHAR* CommandLine, bool bStandalone, bool bRestarted);
+
 	/** Server: reloads the map for a fresh match, if the rules allow it. Returns true if it started. */
 	bool RequestRestart(APlayerController* Requester);
 
@@ -82,6 +89,9 @@ protected:
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
 	virtual void SetPlayerDefaults(APawn* PlayerPawn) override;
 
+	/** Holds the match, paused, until the player leaves the start screen. */
+	void ShowStartScreen();
+
 	void AwardKillXP(AActor* Victim, AController* Killer);
 	void RecordKillStats(AActor* Victim, AController* Killer);
 	void HandleHeroDeath(AActor* Hero, uint8 TeamId, AController* HeroController);
@@ -90,6 +100,8 @@ protected:
 	void CheckForWinner();
 	void SpawnStandInsIfMissing();
 	void SpawnResourceNodesIfMissing();
+	/** Guarded gear chests, on the map's tagged spots or the fallback ones (Gear/). */
+	void SpawnGear();
 	/** Lays StartingResourceNodes out around Origin, Forward pointing away from the woods. Returns the total. */
 	FResourceAmount SpawnResourceNodesAround(const FVector& Origin, const FVector& Forward);
 

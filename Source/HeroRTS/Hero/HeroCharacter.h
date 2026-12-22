@@ -21,6 +21,7 @@ class UStaticMeshComponent;
 class UWarlordAttributeSet;
 struct FInputActionValue;
 struct FWarlordWeaponStats;
+enum class EHeroGear : uint8;
 enum class EWarlordAbilityInput : uint8;
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnHeroDied, AHeroCharacter* /*Hero*/, AController* /*Killer*/);
@@ -77,6 +78,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Warlord")
 	bool IsDead() const { return bIsDead; }
+
+	/** Server only. Heals out of combat; Tick calls it. See HealthRegenDelay in the combat settings. */
+	void TickHealthRegen(float DeltaSeconds);
 
 	/** Server only. Fires once when health reaches zero. Killer may be null. */
 	FOnHeroDied OnHeroDied;
@@ -156,6 +160,9 @@ protected:
 	void GrantAbility(TSubclassOf<UGameplayAbility> AbilityClass, EWarlordAbilityInput Input);
 	void UpdateWarCryGrant();
 	void HandleFactionAgeChanged(AHeroRTSPlayerState* InPlayerState);
+	void HandleGearChanged(AHeroRTSPlayerState* InPlayerState, EHeroGear Added);
+	/** Server: maximum health from the settings plus gear. Health goes up by as much as the maximum does. */
+	void UpdateMaxHealth();
 	void Die(AController* Killer);
 	void ApplyDeadState();
 	bool IsCommandViewActive() const;
@@ -223,12 +230,15 @@ protected:
 private:
 	TWeakObjectPtr<AHeroRTSPlayerState> BoundPlayerState;
 	FDelegateHandle AgeChangedHandle;
+	FDelegateHandle GearChangedHandle;
 	FGameplayAbilitySpecHandle WarCryHandle;
 
 	EFactionAge WeaponAge = EFactionAge::Age1;
 	bool bAbilitiesGranted = false;
 
 	double LastSwingTime = -1000.0;
+	/** Seconds since the hero last took damage. */
+	float TimeSinceHurt = 0.f;
 	int32 LastComboIndex = -1;
 
 	/** Seconds left on the placeholder swing / bash animation. */
