@@ -69,3 +69,8 @@ To add or change a few static models without touching the other (binary) assets,
 - Not done from the style guide yet: per-age buildings, worker tools that change with the job,
   LODs, per-instance hue jitter in the material, dead bodies desaturated, Age 2 spearman and
   Age 3 archer, one shared skeleton for all troops.
+
+## Environment
+
+Trees, stone, rocks, ruins and the ground are built the same way (`Art/Blender/environment.py`).
+`scripts/cloud/import-art.sh --environment` rebuilds only those. See [map.md](map.md).

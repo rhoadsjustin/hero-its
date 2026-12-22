@@ -165,7 +165,7 @@ void UHeroArtShowcase::Setup()
 			Soldiers.Add(Unit);
 		}
 	}
-	AResourceNode* Tree = World->SpawnActor<AResourceNode>(AResourceNode::StaticClass(), Base + FVector(700.f, -700.f, 50.f), FRotator::ZeroRotator, Params);
+	AResourceNode* Tree = World->SpawnActor<AResourceNode>(AResourceNode::StaticClass(), Base + FVector(700.f, -700.f, 0.f), FRotator::ZeroRotator, Params);
 	for (int32 Index = 0; Index < 2; ++Index)
 	{
 		AHeroWorker* Worker = World->SpawnActor<AHeroWorker>(AHeroWorker::StaticClass(), Base + FVector(Index * 250.f, 380.f + Index * 30.f, 75.f), FaceCamera, Params);

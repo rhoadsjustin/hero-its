@@ -1,5 +1,6 @@
 #include "Buildings/HeroBuilding.h"
 
+#include "AI/NavigationSystemBase.h"
 #include "Abilities/WarlordCombatLibrary.h"
 #include "Art/HeroCharacterArtComponent.h"
 #include "Buildings/BuildingTeams.h"
@@ -26,6 +27,7 @@ AHeroBuilding::AHeroBuilding()
 	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
 	Box->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	Box->SetCanEverAffectNavigation(true);
+	Box->bFillCollisionUnderneathForNavmesh = true; // otherwise the hollow inside counts as floor
 	RootComponent = Box;
 
 	// The model from ArtMesh (set in Config/DefaultGame.ini), or the engine cube stretched to the
@@ -73,6 +75,8 @@ void AHeroBuilding::BeginPlay()
 void AHeroBuilding::ApplyFootprint()
 {
 	Box->SetBoxExtent(FootprintExtent);
+	// The new size came after the component joined the navigation system, so tell it again.
+	FNavigationSystem::UpdateComponentData(*Box);
 	if (UStaticMesh* Art = ArtMesh.IsNull() ? nullptr : ArtMesh.LoadSynchronous())
 	{
 		// Models are built to the footprint with their origin on the ground; the box is centred.

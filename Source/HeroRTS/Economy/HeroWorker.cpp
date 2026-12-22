@@ -16,6 +16,7 @@
 #include "HeroRTS.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Units/HeroNavigation.h"
 #include "UObject/ConstructorHelpers.h"
 
 AHeroWorker::AHeroWorker()
@@ -389,6 +390,11 @@ bool AHeroWorker::IsInRange(const AActor* Target) const
 		return false;
 	}
 
+	if (const AResourceNode* Node = Cast<AResourceNode>(Target))
+	{
+		return FVector::Dist2D(GetActorLocation(), Node->GetActorLocation()) <= Node->GetGatherDistance();
+	}
+
 	// Measure to the edge of the target's collision, so a wide town hall counts from its walls.
 	FVector From = GetActorLocation();
 	const FBox Bounds = Target->GetComponentsBoundingBox();
@@ -414,8 +420,13 @@ void AHeroWorker::MoveTowards(const AActor* Target)
 		bSteerDirectly = true;
 		if (AI)
 		{
+			// Workers on one tree come at it from different sides, so they don't queue behind each other.
+			const float Turn = Target->IsA<AResourceNode>() ? (static_cast<int32>(GetUniqueID() % 5) - 2) * 30.f : 0.f;
+			FVector Beside;
 			const EPathFollowingRequestResult::Type Result =
-				AI->MoveToActor(const_cast<AActor*>(Target), InteractRange * 0.5f, /*bStopOnOverlap*/ true);
+				HeroNavigation::FindApproachPoint(GetWorld(), GetActorLocation(), Target, 60.f, Beside, Turn)
+				? AI->MoveToLocation(Beside, 20.f, /*bStopOnOverlap*/ false)
+				: AI->MoveToActor(const_cast<AActor*>(Target), InteractRange * 0.5f, /*bStopOnOverlap*/ true);
 			bSteerDirectly = Result == EPathFollowingRequestResult::Failed;
 		}
 	}

@@ -31,6 +31,7 @@ AProgressionStandIn::AProgressionStandIn()
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	Body->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 	Body->SetCanEverAffectNavigation(true);
+	Body->bFillCollisionUnderneathForNavmesh = true; // otherwise the hollow inside counts as floor
 	RootComponent = Body;
 }
 

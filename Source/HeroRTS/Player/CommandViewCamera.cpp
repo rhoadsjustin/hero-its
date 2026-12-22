@@ -1,6 +1,7 @@
 #include "Player/CommandViewCamera.h"
 
 #include "Camera/CameraComponent.h"
+#include "Game/HeroMapInfo.h"
 #include "GameFramework/SpringArmComponent.h"
 
 ACommandViewCamera::ACommandViewCamera()
@@ -37,8 +38,12 @@ void ACommandViewCamera::Pan(const FVector2D& Direction, float Distance)
 	const FVector Right = YawMatrix.GetUnitAxis(EAxis::Y);
 	const FVector Move = (Forward * Direction.Y + Right * Direction.X).GetClampedToMaxSize(1.f) * Distance;
 
-	// TODO: clamp to the playable map bounds once a real map exists.
-	AddActorWorldOffset(Move);
+	FVector Target = GetActorLocation() + Move;
+	if (const AHeroMapInfo* Map = AHeroMapInfo::Get(GetWorld()))
+	{
+		Target = Map->ClampToPlayArea(Target);
+	}
+	SetActorLocation(Target);
 }
 
 void ACommandViewCamera::Zoom(float Delta)

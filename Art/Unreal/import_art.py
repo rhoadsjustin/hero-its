@@ -109,7 +109,9 @@ def base_ui():
     return ui
 
 
-def import_static(fbx, dest):
+def import_static(fbx, dest, exact_collision=False):
+    """exact_collision: things bump into the triangles themselves (ground, rocks, walls, and trees
+    for cursor traces). Buildings and weapons bring their own collision."""
     ui = base_ui()
     ui.set_editor_property('import_mesh', True)
     ui.set_editor_property('import_as_skeletal', False)
@@ -126,6 +128,9 @@ def import_static(fbx, dest):
     mats = mesh.get_editor_property('static_materials')
     for i, sm_mat in enumerate(mats):
         mesh.set_material(i, material_for(sm_mat.get_editor_property('material_slot_name')))
+    if exact_collision:
+        mesh.get_editor_property('body_setup').set_editor_property(
+            'collision_trace_flag', unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     box = mesh.get_bounding_box()
     log('static %s min=%s max=%s' % (mesh.get_path_name(), box.min, box.max))
     eal.save_loaded_asset(mesh)
@@ -195,6 +200,7 @@ GEAR = ('GearChest', 'GearChestOpen', 'RuneWhetstone', 'BearhideCloak', 'StormGa
         'JarlsBanner', 'StewardsRing', 'MusterHorn')
 
 files = sorted(os.listdir(SRC))
+ENVIRONMENT = ('SM_Pine', 'SM_Stone', 'SM_Outcrop', 'SM_OldRing', 'SM_Shrine', 'SM_Ruin', 'SM_Ground', 'SM_Backdrop')
 # SK_<Name>.fbx is a character's plain mesh; SK_<Name>_A2.fbx, SK_<Name>_V2.fbx and
 # SK_<Name>_A2_V3.fbx are its per-age gear and head variants, imported onto the same skeleton.
 VARIANT = re.compile(r'^SK_(?P<name>[A-Za-z]+)(_A\d)?(_V\d)?\.fbx$')
@@ -220,13 +226,18 @@ for f in files:
 for f in files:
     if f.startswith('SM_') and f.endswith('.fbx'):
         name = f[3:-4]
-        if name in ('TownHall', 'Barracks', 'Tower'):
+        environment = f.startswith(ENVIRONMENT)
+        if os.environ.get('ART_ONLY') == 'Environment' and not environment:
+            continue
+        if environment:
+            sub = 'Environment'
+        elif name in ('TownHall', 'Barracks', 'Tower'):
             sub = 'Buildings'
         elif name in GEAR:
             sub = 'Gear'
         else:
             sub = 'Weapons'
-        import_static(os.path.join(SRC, f), '%s/%s' % (ROOT, sub))
+        import_static(os.path.join(SRC, f), '%s/%s' % (ROOT, sub), exact_collision=environment)
 if not os.environ.get('ART_ONLY'):
     eal.save_directory(ROOT)
 log('IMPORT OK')

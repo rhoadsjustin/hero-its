@@ -10,6 +10,7 @@
 #include "Progression/ProgressionStandIns.h"
 #include "TimerManager.h"
 #include "Units/ArmySubsystem.h"
+#include "Units/HeroNavigation.h"
 #include "Units/HeroUnit.h"
 #include "Units/HeroUnitAIController.h"
 
@@ -117,7 +118,23 @@ void AEnemyCommander::SpawnDefender(int32 Slot)
 	Defenders[Slot] = Unit;
 }
 
-AActor* AEnemyCommander::FindWaveGoal() const
+int32 AEnemyCommander::PickWaveTeam(int32 Wave) const
+{
+	// Always going for the nearest town hall would send every wave at whichever player happened to
+	// build a step closer.
+	TArray<int32> Teams;
+	for (TActorIterator<AHeroTownHall> It(GetWorld()); It; ++It)
+	{
+		if (IsValid(*It) && !It->IsDestroyed() && It->GetTeamId() != GetTeamId())
+		{
+			Teams.AddUnique(It->GetTeamId());
+		}
+	}
+	Teams.Sort();
+	return Teams.Num() > 0 ? Teams[FMath::Max(0, Wave) % Teams.Num()] : INDEX_NONE;
+}
+
+AActor* AEnemyCommander::FindWaveGoal(int32 OnlyTeam) const
 {
 	const uint8 Team = GetTeamId();
 	const FVector From = Home;
@@ -130,7 +147,8 @@ AActor* AEnemyCommander::FindWaveGoal() const
 	for (TActorIterator<AHeroBuilding> It(GetWorld()); It; ++It)
 	{
 		AHeroBuilding* Building = *It;
-		if (!IsValid(Building) || Building->IsDestroyed() || Building->GetTeamId() == Team)
+		if (!IsValid(Building) || Building->IsDestroyed() || Building->GetTeamId() == Team
+			|| (OnlyTeam != INDEX_NONE && Building->GetTeamId() != OnlyTeam))
 		{
 			continue;
 		}
@@ -160,7 +178,8 @@ AActor* AEnemyCommander::FindWaveGoal() const
 	for (TActorIterator<AHeroCharacter> It(GetWorld()); It; ++It)
 	{
 		AHeroCharacter* Hero = *It;
-		if (!IsValid(Hero) || Hero->IsDead() || Hero->GetGenericTeamId().GetId() == Team)
+		if (!IsValid(Hero) || Hero->IsDead() || Hero->GetGenericTeamId().GetId() == Team
+			|| (OnlyTeam != INDEX_NONE && Hero->GetGenericTeamId().GetId() != OnlyTeam))
 		{
 			continue;
 		}
@@ -171,7 +190,8 @@ AActor* AEnemyCommander::FindWaveGoal() const
 			BestHero = Hero;
 		}
 	}
-	return BestHero;
+	// Nothing left of that team: anyone will do.
+	return !BestHero && OnlyTeam != INDEX_NONE ? FindWaveGoal() : BestHero;
 }
 
 int32 AEnemyCommander::LaunchWave()
@@ -183,7 +203,9 @@ int32 AEnemyCommander::LaunchWave()
 	}
 	const UHeroRTSProgressionSettings* Settings = GetDefault<UHeroRTSProgressionSettings>();
 	const int32 Size = FMath::Clamp(Settings->EnemyFirstWaveSize + WavesLaunched, 1, FMath::Max(1, Settings->EnemyMaxWaveSize));
-	const FVector Front = GetFront();
+	const int32 TargetTeam = PickWaveTeam(WavesLaunched);
+	const AActor* Goal = FindWaveGoal(TargetTeam);
+	const FVector Front = Goal ? (Goal->GetActorLocation() - Home).GetSafeNormal2D() : GetFront();
 	const FVector Side = FVector::CrossProduct(Front, FVector::UpVector);
 	const FVector Gate = Home + Front * 900.f + FVector(0.f, 0.f, 100.f);
 
@@ -194,11 +216,11 @@ int32 AEnemyCommander::LaunchWave()
 		if (AHeroUnit* Unit = Army->SpawnUnitForTeam(GetTeamId(), AHeroUnit::StaticClass(), FTransform(Front.Rotation(), At)))
 		{
 			Attackers.Add(Unit);
+			AttackerTeams.Add(Unit, TargetTeam);
 			++Spawned;
 		}
 	}
 	++WavesLaunched;
-	const AActor* Goal = FindWaveGoal();
 	UE_LOG(LogHeroRTS, Log, TEXT("Enemy wave %d: %d units heading for %s"), WavesLaunched, Spawned, *GetNameSafe(Goal));
 	UpdateUnits();
 	return Spawned;
@@ -242,7 +264,11 @@ void AEnemyCommander::CommandAttacker(AHeroUnit* Unit, AActor* Goal)
 	if (Order.Type != EHeroUnitOrderType::Move
 		|| FVector::Dist2D(Unit->GetActorLocation(), Order.Location) < 150.f)
 	{
-		const FVector Leg = Unit->GetActorLocation() + ToGoal.GetSafeNormal2D() * FMath::Min(LegLength, ToGoal.Size2D());
+		// Round buildings, rocks and trees: the goal itself is solid, so path to its near side.
+		FVector Beside;
+		const FVector End = HeroNavigation::FindApproachPoint(GetWorld(), Unit->GetActorLocation(), Goal, 60.f, Beside)
+			? Beside : Goal->GetActorLocation();
+		const FVector Leg = HeroNavigation::PointAlongPath(GetWorld(), Unit->GetActorLocation(), End, LegLength);
 		Unit->OrderMove(Leg);
 	}
 }
@@ -250,16 +276,20 @@ void AEnemyCommander::CommandAttacker(AHeroUnit* Unit, AActor* Goal)
 void AEnemyCommander::UpdateUnits()
 {
 	// Attackers: attack-move toward the goal.
-	AActor* Goal = FindWaveGoal();
+	TMap<int32, AActor*> Goals;
 	for (int32 i = Attackers.Num() - 1; i >= 0; --i)
 	{
 		AHeroUnit* Unit = Attackers[i];
 		if (!IsValid(Unit) || Unit->IsDead())
 		{
+			AttackerTeams.Remove(Unit);
 			Attackers.RemoveAtSwap(i);
 			continue;
 		}
-		CommandAttacker(Unit, Goal);
+		const int32* Sent = AttackerTeams.Find(Unit);
+		const int32 TargetTeam = Sent ? *Sent : INDEX_NONE;
+		AActor** Known = Goals.Find(TargetTeam);
+		CommandAttacker(Unit, Known ? *Known : Goals.Add(TargetTeam, FindWaveGoal(TargetTeam)));
 	}
 
 	// Defenders: fight near their post (their own AI picks targets when idle), walk back if drawn off.

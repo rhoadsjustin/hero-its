@@ -1,5 +1,7 @@
 #include "Economy/ResourceNode.h"
 
+#include "AI/NavigationSystemBase.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
@@ -13,21 +15,72 @@ AResourceNode::AResourceNode()
 	bReplicates = true;
 	PrimaryActorTick.bCanEverTick = false;
 
+	SetNetUpdateFrequency(2.f);
+
+	Ground = CreateDefaultSubobject<USceneComponent>(TEXT("Ground"));
+	RootComponent = Ground;
+
+	Trunk = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Trunk"));
+	Trunk->SetupAttachment(Ground);
+	Trunk->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	Trunk->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Trunk->SetCanEverAffectNavigation(true);
+	Trunk->bFillCollisionUnderneathForNavmesh = true; // otherwise the hollow inside counts as floor
+
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
-	RootComponent = Mesh;
-	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
-	// Placeholder art until real trees and rocks exist: a cone reads as a tree, a cube as stone.
-	// Blueprints or placed nodes can swap the mesh.
+	Mesh->SetupAttachment(Ground);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Mesh->SetCollisionObjectType(ECC_WorldStatic);
+	Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Mesh->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	Mesh->SetCanEverAffectNavigation(false);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(TEXT("/Engine/BasicShapes/Cone.Cone"));
 	if (ConeMesh.Succeeded())
 	{
-		Mesh->SetStaticMesh(ConeMesh.Object);
+		PlaceholderMesh = ConeMesh.Object;
+		Mesh->SetStaticMesh(PlaceholderMesh);
 	}
+}
+
+void AResourceNode::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	RefreshLook();
+}
+
+void AResourceNode::SetResourceType(EHeroResource NewType)
+{
+	ResourceType = NewType;
+	RefreshLook();
+}
+
+float AResourceNode::GetGatherDistance() const
+{
+	return ResourceType == EHeroResource::Wood ? WoodGatherDistance : StoneGatherDistance;
+}
+
+void AResourceNode::RefreshLook()
+{
+	const bool bWood = ResourceType == EHeroResource::Wood;
+	const float HalfHeight = bWood ? 150.f : 125.f;
+	Trunk->SetCapsuleSize(bWood ? 45.f : 120.f, HalfHeight);
+	FNavigationSystem::UpdateComponentData(*Trunk);
+	Trunk->SetRelativeLocation(FVector(0.f, 0.f, HalfHeight));
+
+	const TArray<TSoftObjectPtr<UStaticMesh>>& Choices = bWood ? WoodMeshes : StoneMeshes;
+	const FVector At = GetActorLocation();
+	const int32 Seed = FMath::Abs(FMath::RoundToInt(At.X / 100.f) * 7 + FMath::RoundToInt(At.Y / 100.f) * 13);
+	UStaticMesh* Art = Choices.Num() > 0 ? Choices[Seed % Choices.Num()].LoadSynchronous() : nullptr;
+	Mesh->SetStaticMesh(Art ? Art : PlaceholderMesh.Get());
+	// The models stand on their origin; the engine cone is centred on it.
+	Mesh->SetRelativeLocation(FVector(0.f, 0.f, Art ? 0.f : 50.f));
+	Mesh->SetRelativeRotation(FRotator(0.f, (Seed * 47) % 360, 0.f));
 }
 
 void AResourceNode::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AResourceNode, ResourceType);
 	DOREPLIFETIME(AResourceNode, Remaining);
 }
 
