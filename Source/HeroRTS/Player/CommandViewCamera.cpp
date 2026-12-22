@@ -58,6 +58,11 @@ void ACommandViewCamera::FocusOn(const FVector& GroundLocation, float Yaw)
 	Arm->TargetArmLength = StartArmLength;
 }
 
+void ACommandViewCamera::MoveFocusTo(const FVector& GroundLocation)
+{
+	SetActorLocation(GroundLocation);
+}
+
 float ACommandViewCamera::GetZoomAlpha() const
 {
 	return FMath::GetRangePct(MinArmLength, MaxArmLength, Arm->TargetArmLength);

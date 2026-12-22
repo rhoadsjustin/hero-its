@@ -61,6 +61,43 @@ public:
 	/** Local: true while the left button is held for a box select that has moved far enough. */
 	bool GetSelectionBox(FVector2D& OutCornerA, FVector2D& OutCornerB) const;
 
+	/**
+	 * Local: true when the last real input came from a gamepad (a button, or a stick or trigger
+	 * pushed past a small dead zone); false after a key press, mouse click or mouse move.
+	 * In command view a pad hides the mouse cursor and uses the screen-centre reticle instead.
+	 */
+	bool IsUsingGamepad() const { return bUsingGamepad; }
+
+	/**
+	 * Command view cursor, shared by selection, orders and building placement: the mouse with a
+	 * mouse, the centre of the screen (a ray along the camera) with a pad.
+	 */
+	bool GetCommandCursorHit(FHitResult& OutHit) const;
+
+	/** Local: true while A is held on a pad in command view, painting a selection. */
+	bool IsPaintSelecting() const { return bPaintSelecting; }
+
+	/** Ground radius, in cm, that a held A paints at the current zoom. */
+	float GetPaintSelectRadius() const;
+
+	ACommandViewCamera* GetCommandCamera() const { return CommandCamera; }
+
+	/** Command view: moves the camera to the hero, or to this player's town hall. False if there is none. */
+	bool JumpCameraToHero();
+	bool JumpCameraToTownHall();
+
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+
+	/**
+	 * Pad aim assist for X: the live enemy pawn nearest Point within Radius (2D), or null.
+	 * A moving soldier is hard to keep under a centre reticle, so an order that lands on the
+	 * ground next to one attacks it instead.
+	 */
+	static AActor* FindPadOrderSnap(UWorld* World, uint8 MyTeam, const FVector& Point, float Radius);
+
+	/** True when an input event should switch the device mode to gamepad (true) or mouse/keyboard (false); unset when it says nothing. */
+	static TOptional<bool> ClassifyInputDevice(const FKey& Key, EInputEvent Event, float Amount);
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void OnPossess(APawn* InPawn) override;
@@ -93,12 +130,19 @@ protected:
 	void OnCommandSelectArmy(const FInputActionValue& Value);
 	void OnCommandSelectIdleWorkers(const FInputActionValue& Value);
 	void OnCommandOrder(const FInputActionValue& Value);
+	void OnCommandClearSelection(const FInputActionValue& Value);
+	void OnCommandSelectOnScreen(const FInputActionValue& Value);
+	void OnCommandJumpToHero(const FInputActionValue& Value);
+	void OnCommandJumpToTownHall(const FInputActionValue& Value);
+
+	/** Switches between pad and mouse cursor handling; shows or hides the mouse in command view. */
+	void SetUsingGamepad(bool bGamepad);
+
+	/** While A is held on a pad: adds everything of ours near the reticle to the selection. */
+	void TickPaintSelect();
 
 	/** Builds the default actions and contexts once. */
 	void BuildDefaultInput();
-
-	/** Trace from the cursor (mouse), or the screen centre (gamepad), to the ground. */
-	bool GetCommandCursorHit(FHitResult& OutHit) const;
 
 	ACommandViewCamera* GetOrSpawnCommandCamera();
 
@@ -125,6 +169,10 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandOrderAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandSelectArmyAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandSelectIdleWorkersAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandClearSelectionAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandSelectOnScreenAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandJumpToHeroAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CommandJumpToTownHallAction;
 
 	/** Army selection and orders from command view. */
 	UPROPERTY(VisibleAnywhere, Category = "Army")
@@ -144,6 +192,8 @@ protected:
 	/** Mouse position when the select button went down; valid while bSelectHeld. */
 	FVector2D SelectPressPosition = FVector2D::ZeroVector;
 	bool bSelectHeld = false;
+	bool bUsingGamepad = false;
+	bool bPaintSelecting = false;
 	float PendingZoomAxis = 0.f;
 	float PendingRotate = 0.f;
 
@@ -178,4 +228,11 @@ protected:
 	/** Pixels the mouse must move with the left button down before a click becomes a box select. */
 	UPROPERTY(Config, EditDefaultsOnly, Category = "Command View")
 	float BoxSelectThreshold = 12.f;
+
+	/** Gamepad: ground radius, in cm, that holding A paints, fully zoomed in and fully zoomed out. */
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Command View")
+	float PaintSelectRadiusNear = 250.f;
+
+	UPROPERTY(Config, EditDefaultsOnly, Category = "Command View")
+	float PaintSelectRadiusFar = 900.f;
 };

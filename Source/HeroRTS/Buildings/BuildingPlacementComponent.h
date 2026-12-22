@@ -56,6 +56,11 @@ public:
 
 	bool IsPlacing() const { return PlacingIndex != INDEX_NONE; }
 
+	/** Which BuildableClasses entry the ghost is showing, or INDEX_NONE. */
+	int32 GetPlacingIndex() const { return PlacingIndex; }
+
+	TSubclassOf<AHeroBuilding> GetBuildableClass(int32 Index) const;
+
 	/** The result of the last local check, for a HUD hint. */
 	EBuildingPlaceResult GetPreviewResult() const { return PreviewResult; }
 
@@ -86,7 +91,6 @@ protected:
 	APlayerController* GetPC() const;
 	AHeroRTSPlayerState* GetHeroPlayerState() const;
 	bool IsInCommandView() const;
-	TSubclassOf<AHeroBuilding> GetBuildableClass(int32 Index) const;
 	bool GetCursorGround(FHitResult& OutHit) const;
 
 	void SetupLocalInput();
