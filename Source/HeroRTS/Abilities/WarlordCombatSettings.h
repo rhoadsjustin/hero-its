@@ -85,6 +85,14 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Hero", meta = (ClampMin = "1"))
 	float MaxHealth = 1000.f;
 
+	/** Seconds without taking damage before the hero starts to heal. GUESS. */
+	UPROPERTY(Config, EditAnywhere, Category = "Hero", meta = (ClampMin = "0"))
+	float HealthRegenDelay = 8.f;
+
+	/** Health the hero gets back per second once he does. 0 = no healing. GUESS: 40 s from nearly dead to full. */
+	UPROPERTY(Config, EditAnywhere, Category = "Hero", meta = (ClampMin = "0"))
+	float HealthRegenPerSecond = 25.f;
+
 	// --- Weapons ---
 
 	/** Age 1: iron sword and round shield. Light, single-target combo. */

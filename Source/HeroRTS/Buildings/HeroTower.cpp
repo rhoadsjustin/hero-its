@@ -1,7 +1,7 @@
 #include "Buildings/HeroTower.h"
 
 #include "Buildings/BuildingTeams.h"
-#include "DrawDebugHelpers.h"
+#include "Feedback/HeroFeedbackSubsystem.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "Game/HeroRTSPlayerState.h"
@@ -98,12 +98,13 @@ AActor* AHeroTower::FireOnce()
 	// friendly-fire checks and "hit back at the attacker" still work from the damage causer.
 	UGameplayStatics::ApplyDamage(Target, DamagePerShot, nullptr, this, UDamageType::StaticClass());
 
-	if (bDebugDrawShots)
-	{
-		const FVector Top = GetActorLocation() + FVector(0.f, 0.f, FootprintExtent.Z);
-		DrawDebugLine(GetWorld(), Top, Target->GetActorLocation(), FColor::Orange, false, 0.25f, 0, 6.f);
-	}
+	MulticastShotFired(Target->GetActorLocation());
 	return Target;
+}
+
+void AHeroTower::MulticastShotFired_Implementation(FVector_NetQuantize At)
+{
+	UHeroFeedbackSubsystem::TowerShot(this, GetActorLocation() + FVector(0.f, 0.f, FootprintExtent.Z), At);
 }
 
 void AHeroTower::OnFireTimer()
