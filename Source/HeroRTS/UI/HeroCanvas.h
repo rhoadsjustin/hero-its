@@ -79,13 +79,16 @@ enum class EHeroPrompt : uint8
 	TrainWorker,
 	AdvanceAge,
 	SelectArmy,
-	IdleWorkers
+	IdleWorkers,
+	SelectGroup,
+	JumpToHero,
+	JumpToTownHall,
+	Cancel,
+	RotateGhost
 };
 
 namespace HeroPrompts
 {
-	/** Whether the player last touched a gamepad. Consoles start on the pad. */
-	HERORTS_API bool IsUsingGamepad(const APlayerController* PC);
 
 	/** The button or key to press, e.g. "X" or "Left click". */
 	HERORTS_API FString Key(EHeroPrompt Prompt, bool bGamepad);

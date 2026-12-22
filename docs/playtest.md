@@ -6,6 +6,7 @@ player in `Source/HeroRTS/Playtest/`. Build first (`scripts/cloud/build.sh`), th
 ```
 scripts/cloud/playtest.sh            # up to 45 game minutes
 scripts/cloud/playtest.sh 900        # give up after 15 game minutes
+scripts/cloud/playtest.sh --gamepad  # the same match with Xbox pad buttons and the left stick only
 ```
 
 It runs `UnrealEditor-Cmd HeroRTS.uproject -game -nullrhi -benchmark -fps=30 -HeroPlaytest`, so the match
@@ -51,7 +52,7 @@ lavapipe) on a virtual X display. It saves a screenshot every 15 game seconds an
 `scripts/cloud/ui-tour.sh [width] [height]` takes one picture of every screen instead (start, controls, first
 moment, fight, command view, selection, pause, enemy base, town hall falling, victory) in about five
 minutes, into `Saved/Screenshots/LinuxEditor/HeroUi/`. Run it after any HUD change and look at the
-pictures: a headless run cannot tell you that text is missing.
+pictures (they show pad prompts; add `-HeroUiTourKeys` in the script for keys): a headless run cannot tell you that text is missing.
 
 ## Two-player network check
 

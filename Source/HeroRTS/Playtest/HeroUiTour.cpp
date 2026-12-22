@@ -10,6 +10,7 @@
 #include "Game/HeroRTSPlayerState.h"
 #include "Hero/HeroCharacter.h"
 #include "HeroRTS.h"
+#include "InputKeyEventArgs.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "Player/HeroPlayerController.h"
@@ -112,6 +113,15 @@ float UHeroUiTour::RunStep(int32 Step)
 	switch (Step)
 	{
 	case 0:
+		// Prompts follow the last device used. The pictures show the pad unless -HeroUiTourKeys is given.
+		if (!FParse::Param(FCommandLine::Get(), TEXT("HeroUiTourKeys")))
+		{
+			for (const EInputEvent Event : { IE_Pressed, IE_Released })
+			{
+				FInputKeyEventArgs Args = FInputKeyEventArgs::CreateSimulated(EKeys::Gamepad_RightThumbstick, Event, Event == IE_Pressed ? 1.f : 0.f);
+				PC->InputKey(Args);
+			}
+		}
 		Shot(TEXT("01_start"));
 		return 0.5f;
 	case 1:

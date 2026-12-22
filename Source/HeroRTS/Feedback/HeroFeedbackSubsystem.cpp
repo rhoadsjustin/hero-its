@@ -26,10 +26,10 @@ namespace
 	/** The same sound is not started twice within this many seconds, so a brawl stays readable. */
 	constexpr double SoundGap = 0.06;
 
-	const FLinearColor Dust(0.45f, 0.38f, 0.28f);
-	const FLinearColor Wood(0.32f, 0.18f, 0.08f);
-	const FLinearColor Gold(1.f, 0.72f, 0.2f);
-	const FLinearColor Steel(0.75f, 0.8f, 0.85f);
+	const FLinearColor ChunkDust(0.45f, 0.38f, 0.28f);
+	const FLinearColor ChunkWood(0.32f, 0.18f, 0.08f);
+	const FLinearColor ChunkGold(1.f, 0.72f, 0.2f);
+	const FLinearColor ChunkSteel(0.75f, 0.8f, 0.85f);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -164,7 +164,7 @@ void UHeroFeedbackSubsystem::ShieldBashAt(const AActor* Hero)
 		Self->PlayAt(EHeroSound::ShieldBash, Hero->GetActorLocation());
 		if (AHeroBurst* Burst = Self->GetBurst())
 		{
-			Burst->PlaySpray(Hero->GetActorLocation() + Hero->GetActorForwardVector() * 110.f, Steel, 8, 10.f, 380.f, 0.35f);
+			Burst->PlaySpray(Hero->GetActorLocation() + Hero->GetActorForwardVector() * 110.f, ChunkSteel, 8, 10.f, 380.f, 0.35f);
 		}
 	}
 }
@@ -176,7 +176,7 @@ void UHeroFeedbackSubsystem::WarCryAt(const AActor* Hero, float Radius)
 		Self->PlayAt(EHeroSound::WarCry, Hero->GetActorLocation());
 		if (AHeroBurst* Burst = Self->GetBurst())
 		{
-			Burst->PlayRing(Hero->GetActorLocation() - FVector(0.f, 0.f, 75.f), Gold, AHeroBurst::MaxChunks, 34.f, Radius, 0.8f);
+			Burst->PlayRing(Hero->GetActorLocation() - FVector(0.f, 0.f, 75.f), ChunkGold, AHeroBurst::MaxChunks, 34.f, Radius, 0.8f);
 		}
 	}
 }
@@ -188,7 +188,7 @@ void UHeroFeedbackSubsystem::TowerShot(const UObject* WorldContext, const FVecto
 		Self->PlayAt(EHeroSound::Arrow, From, 0.7f);
 		if (AHeroBurst* Burst = Self->GetBurst())
 		{
-			Burst->PlayBolt(From, To, Wood, 0.18f);
+			Burst->PlayBolt(From, To, ChunkWood, 0.18f);
 		}
 	}
 }
@@ -269,7 +269,7 @@ void UHeroFeedbackSubsystem::Observe(AActor* Actor, const FHeroVitals& Vitals)
 			if (AHeroBurst* Burst = Vitals.bBuilding ? GetBurst() : nullptr)
 			{
 				const FVector Extent = Actor->GetComponentsBoundingBox().GetExtent();
-				Burst->PlayRing(Actor->GetActorLocation() - FVector(0.f, 0.f, Vitals.HalfHeight - 30.f), Dust, AHeroBurst::MaxChunks, 60.f,
+				Burst->PlayRing(Actor->GetActorLocation() - FVector(0.f, 0.f, Vitals.HalfHeight - 30.f), ChunkDust, AHeroBurst::MaxChunks, 60.f,
 					Extent.Size2D() * 1.1f, 0.7f);
 			}
 		}
@@ -305,7 +305,7 @@ void UHeroFeedbackSubsystem::HandleHit(AActor* Actor, const FHeroVitals& Vitals,
 	PlayAt(bBlocked ? EHeroSound::Blocked : (Vitals.bBuilding || Vitals.bDummy) ? EHeroSound::HitBuilding : EHeroSound::HitFlesh, At);
 	if (AHeroBurst* Burst = GetBurst())
 	{
-		const FLinearColor Color = bBlocked ? Steel : (Vitals.bBuilding || Vitals.bDummy) ? Wood
+		const FLinearColor Color = bBlocked ? ChunkSteel : (Vitals.bBuilding || Vitals.bDummy) ? ChunkWood
 			: UHeroCharacterArtComponent::TeamColor(Vitals.TeamId);
 		// Hits on a wall are felt at its near side; the centre would hide the chunks inside.
 		FVector From = At;
@@ -353,18 +353,18 @@ void UHeroFeedbackSubsystem::HandleDeath(AActor* Actor, const FHeroVitals& Vital
 		PlayAt(EHeroSound::BuildingFalls, At);
 		if (AHeroBurst* Burst = GetBurst())
 		{
-			Burst->PlaySpray(At, Wood, AHeroBurst::MaxChunks, 90.f, 900.f, 1.6f);
+			Burst->PlaySpray(At, ChunkWood, AHeroBurst::MaxChunks, 90.f, 900.f, 1.6f);
 		}
 		if (AHeroBurst* Burst = GetBurst())
 		{
-			Burst->PlayRing(At - FVector(0.f, 0.f, Vitals.HalfHeight - 40.f), Dust, AHeroBurst::MaxChunks, 120.f, 1100.f, 1.2f);
+			Burst->PlayRing(At - FVector(0.f, 0.f, Vitals.HalfHeight - 40.f), ChunkDust, AHeroBurst::MaxChunks, 120.f, 1100.f, 1.2f);
 		}
 		return;
 	}
 	PlayAt(Vitals.bHero ? EHeroSound::HeroDeath : EHeroSound::UnitDeath, At);
 	if (AHeroBurst* Burst = GetBurst())
 	{
-		Burst->PlaySpray(At, Vitals.bDummy ? Wood : UHeroCharacterArtComponent::TeamColor(Vitals.TeamId), 14, 16.f, 420.f, 0.7f);
+		Burst->PlaySpray(At, Vitals.bDummy ? ChunkWood : UHeroCharacterArtComponent::TeamColor(Vitals.TeamId), 14, 16.f, 420.f, 0.7f);
 	}
 }
 
@@ -384,7 +384,7 @@ void UHeroFeedbackSubsystem::WatchPlayer()
 		PlayUISound(EHeroSound::LevelUp);
 		if (AHeroBurst* Burst = Pawn ? GetBurst() : nullptr)
 		{
-			Burst->PlaySpray(Pawn->GetActorLocation(), Gold, 18, 14.f, 520.f, 0.9f);
+			Burst->PlaySpray(Pawn->GetActorLocation(), ChunkGold, 18, 14.f, 520.f, 0.9f);
 		}
 	}
 	SeenLevel = Level;
@@ -397,7 +397,7 @@ void UHeroFeedbackSubsystem::WatchPlayer()
 		PlayUISound(EHeroSound::AgeUp);
 		if (AHeroBurst* Burst = Pawn ? GetBurst() : nullptr)
 		{
-			Burst->PlayRing(Pawn->GetActorLocation() - FVector(0.f, 0.f, 75.f), Gold, AHeroBurst::MaxChunks, 30.f, 600.f, 0.9f);
+			Burst->PlayRing(Pawn->GetActorLocation() - FVector(0.f, 0.f, 75.f), ChunkGold, AHeroBurst::MaxChunks, 30.f, 600.f, 0.9f);
 		}
 	}
 	SeenAge = Age;

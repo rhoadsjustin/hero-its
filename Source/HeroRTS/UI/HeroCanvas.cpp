@@ -7,8 +7,6 @@
 #include "Engine/Texture2D.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
-#include "GameFramework/InputDeviceSubsystem.h"
-#include "GameFramework/PlayerController.h"
 #include "Rendering/SlateRenderer.h"
 
 namespace
@@ -112,20 +110,6 @@ float FHeroCanvas::KeyCap(const FString& Key, float X, float Y, float Size, bool
 // Prompts
 // ---------------------------------------------------------------------------------------------
 
-bool HeroPrompts::IsUsingGamepad(const APlayerController* PC)
-{
-	const UInputDeviceSubsystem* Devices = GEngine ? UInputDeviceSubsystem::Get() : nullptr;
-	if (Devices && PC)
-	{
-		const EHardwareDevicePrimaryType Type = Devices->GetMostRecentlyUsedHardwareDevice(PC->GetPlatformUserId()).PrimaryDeviceType;
-		if (Type != EHardwareDevicePrimaryType::Unspecified)
-		{
-			return Type == EHardwareDevicePrimaryType::Gamepad;
-		}
-	}
-	return !PLATFORM_DESKTOP;
-}
-
 FString HeroPrompts::Key(EHeroPrompt Prompt, bool bGamepad)
 {
 	// Matches docs/controls.md.
@@ -147,6 +131,11 @@ FString HeroPrompts::Key(EHeroPrompt Prompt, bool bGamepad)
 	case EHeroPrompt::AdvanceAge: return bGamepad ? TEXT("D-pad right") : TEXT("U");
 	case EHeroPrompt::SelectArmy: return bGamepad ? TEXT("LB") : TEXT("Z");
 	case EHeroPrompt::IdleWorkers: return bGamepad ? TEXT("D-pad left") : TEXT("X");
+	case EHeroPrompt::SelectGroup: return bGamepad ? TEXT("RB") : TEXT("Left drag");
+	case EHeroPrompt::JumpToHero: return bGamepad ? TEXT("L3") : TEXT("H");
+	case EHeroPrompt::JumpToTownHall: return bGamepad ? TEXT("R3") : TEXT("Home");
+	case EHeroPrompt::Cancel: return bGamepad ? TEXT("B") : TEXT("Esc");
+	case EHeroPrompt::RotateGhost: return bGamepad ? TEXT("RB") : TEXT("R");
 	}
 	return FString();
 }

@@ -181,6 +181,53 @@ int32 UArmyCommandComponent::SelectInScreenRect(const FVector2D& CornerA, const 
 	return Units.Num() + Workers.Num();
 }
 
+int32 UArmyCommandComponent::AddNearGround(const FVector& Centre, float Radius)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return 0;
+	}
+	const float RadiusSq = FMath::Square(Radius);
+	int32 Added = 0;
+	for (TActorIterator<AHeroUnit> It(World); It; ++It)
+	{
+		if (IsMine(*It) && FVector::DistSquared2D(It->GetActorLocation(), Centre) <= RadiusSq && !Selected.Contains(*It))
+		{
+			SelectUnits({ *It }, true);
+			++Added;
+		}
+	}
+	for (TActorIterator<AHeroWorker> It(World); It; ++It)
+	{
+		if (IsMine(*It) && FVector::DistSquared2D(It->GetActorLocation(), Centre) <= RadiusSq && !SelectedWorkers.Contains(*It))
+		{
+			SelectWorkers({ *It }, true);
+			++Added;
+		}
+	}
+	return Added;
+}
+
+void UArmyCommandComponent::ApplyPriorityToSelection()
+{
+	const TArray<AHeroUnit*> Units = GetSelectedUnits();
+	TArray<AHeroWorker*> Workers = GetSelectedWorkers();
+	ApplyBoxPriority(Units, Workers);
+	if (Workers.Num() == GetSelectedWorkers().Num())
+	{
+		return;
+	}
+	for (const TWeakObjectPtr<AHeroWorker>& Worker : SelectedWorkers)
+	{
+		if (Worker.IsValid())
+		{
+			Worker->SetSelectedVisual(false);
+		}
+	}
+	SelectedWorkers.Reset();
+}
+
 int32 UArmyCommandComponent::SelectWholeArmy()
 {
 	const UArmySubsystem* Army = GetWorld() ? GetWorld()->GetSubsystem<UArmySubsystem>() : nullptr;
