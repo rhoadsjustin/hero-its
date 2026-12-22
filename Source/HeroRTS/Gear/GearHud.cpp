@@ -1,21 +1,19 @@
 #include "Gear/GearHud.h"
 
-#include "CanvasItem.h"
 #include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/Font.h"
 #include "EngineUtils.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Gear/GearCache.h"
 #include "Gear/HeroGear.h"
+#include "UI/HeroCanvas.h"
 
 namespace
 {
 	const FLinearColor BattleColor(1.f, 0.72f, 0.45f);
 	const FLinearColor CommandColor(0.6f, 0.9f, 1.f);
-	constexpr float NoticeSeconds = 6.f;
+	const FLinearColor Backing(0.01f, 0.012f, 0.018f, 0.72f);
 	// In third person, chests further than this from the hero are not labelled (cm).
 	constexpr float LabelDistance = 2500.f;
 
@@ -23,58 +21,34 @@ namespace
 	{
 		return HeroGear::IsBattleGear(Gear) ? BattleColor : CommandColor;
 	}
-
-	enum class EAlign { Left, Centre, Right };
-
-	/** Pixels is the text height on a 1080-line screen; under 26 is hard to read on a TV. */
-	void DrawLine(UCanvas* Canvas, const FText& Text, const FVector2D& At, EAlign Align, float Pixels, const FLinearColor& Color)
-	{
-		UFont* Font = GEngine->GetLargeFont();
-		const float Size = Pixels * (Canvas->ClipY / 1080.f) / FMath::Max(1.f, Font->GetMaxCharHeight());
-		float W = 0.f;
-		float H = 0.f;
-		Canvas->TextSize(Font, Text.ToString(), W, H, Size, Size);
-		const float X = Align == EAlign::Left ? At.X : (Align == EAlign::Centre ? At.X - W * 0.5f : At.X - W);
-		FCanvasTextItem Item(FVector2D(X, At.Y), Text, Font, Color);
-		Item.Scale = FVector2D(Size, Size);
-		Item.EnableShadow(FLinearColor::Black);
-		Canvas->DrawItem(Item);
-	}
 }
 
 void FGearHud::Draw(UCanvas* Canvas, const APlayerController* PC)
 {
 	const AHeroRTSPlayerState* Player = PC ? PC->GetPlayerState<AHeroRTSPlayerState>() : nullptr;
 	const UWorld* World = PC ? PC->GetWorld() : nullptr;
-	if (!Canvas || !Player || !World || !GEngine)
+	if (!Canvas || !Player || !World)
 	{
 		return;
 	}
-	const float Scale = Canvas->ClipY / 1080.f;
+	const FHeroCanvas Draw(Canvas);
+	const FLinearColor Plain(0.9f, 0.9f, 0.9f);
 
-	// What the player holds, down the right edge.
+	// What the player holds, down the right edge. The pick-up notice is a feedback message.
 	const TArray<EHeroGear> Held = Player->GetGear();
-	const float RowHeight = 76.f * Scale;
-	const float Right = Canvas->ClipX - 96.f * Scale; // inside a TV's safe area
-	float Y = Canvas->ClipY * 0.5f - RowHeight * Held.Num() * 0.5f;
+	constexpr float RowHeight = 82.f;
+	constexpr float Padding = 14.f;
+	const float Right = Draw.Width() - FHeroCanvas::SafeX;
+	float Y = (Draw.Height() - RowHeight * Held.Num()) * 0.5f;
 	for (const EHeroGear Gear : Held)
 	{
-		DrawLine(Canvas, HeroGear::GetName(Gear), FVector2D(Right, Y), EAlign::Right, 32.f, ColorOf(Gear));
-		DrawLine(Canvas, HeroGear::GetDescription(Gear), FVector2D(Right, Y + 34.f * Scale), EAlign::Right, 26.f, FLinearColor(0.9f, 0.9f, 0.9f));
+		const FString Name = HeroGear::GetName(Gear).ToString();
+		const FString Description = HeroGear::GetDescription(Gear).ToString();
+		const float W = FMath::Max(Draw.Measure(Name, 30.f, true).X, Draw.Measure(Description, FHeroCanvas::MinTextSize).X) + Padding * 2.f;
+		Draw.Box(Right - W, Y, W, RowHeight - 6.f, Backing);
+		Draw.Label(Name, Right - Padding, Y + 3.f, 30.f, ColorOf(Gear), EHeroAlign::Right, true);
+		Draw.Label(Description, Right - Padding, Y + 38.f, FHeroCanvas::MinTextSize, Plain, EHeroAlign::Right);
 		Y += RowHeight;
-	}
-
-	// The latest find, for a few seconds.
-	const float Since = World->GetTimeSeconds() - Player->GetLastGearTime();
-	if (Held.Contains(Player->GetLastGear()) && Since >= 0.f && Since < NoticeSeconds)
-	{
-		const EHeroGear Gear = Player->GetLastGear();
-		FLinearColor Color = ColorOf(Gear);
-		FLinearColor Plain = FLinearColor::White;
-		Color.A = Plain.A = FMath::Clamp(NoticeSeconds - Since, 0.f, 1.f);
-		const FVector2D At(Canvas->ClipX * 0.5f, Canvas->ClipY * 0.16f);
-		DrawLine(Canvas, HeroGear::GetName(Gear), At, EAlign::Centre, 52.f, Color);
-		DrawLine(Canvas, HeroGear::GetDescription(Gear), At + FVector2D(0.f, 60.f * Scale), EAlign::Centre, 32.f, Plain);
 	}
 
 	// Chests: always labelled from the command view, only nearby ones in third person.
@@ -91,16 +65,16 @@ void FGearHud::Draw(UCanvas* Canvas, const APlayerController* PC)
 		{
 			continue;
 		}
-		const FVector2D At(Screen.X, Screen.Y);
+		const FVector2D At = Draw.FromPixels(FVector2D(Screen.X, Screen.Y));
 		const bool bShowGear = It->IsOpen() && It->GetGear() != EHeroGear::Count;
 		if (bShowGear)
 		{
-			DrawLine(Canvas, HeroGear::GetName(It->GetGear()), At, EAlign::Centre, 30.f, ColorOf(It->GetGear()));
-			DrawLine(Canvas, HeroGear::GetDescription(It->GetGear()), At + FVector2D(0.f, 32.f * Scale), EAlign::Centre, 26.f, FLinearColor::White);
+			Draw.Label(HeroGear::GetName(It->GetGear()).ToString(), At.X, At.Y, 30.f, ColorOf(It->GetGear()), EHeroAlign::Centre, true);
+			Draw.Label(HeroGear::GetDescription(It->GetGear()).ToString(), At.X, At.Y + 34.f, FHeroCanvas::MinTextSize, FLinearColor::White, EHeroAlign::Centre);
 		}
 		else
 		{
-			DrawLine(Canvas, NSLOCTEXT("HeroGear", "Guarded", "Guarded chest"), At, EAlign::Centre, 28.f, FLinearColor(0.95f, 0.85f, 0.55f));
+			Draw.Label(NSLOCTEXT("HeroGear", "Guarded", "Guarded chest").ToString(), At.X, At.Y, 28.f, FLinearColor(0.95f, 0.85f, 0.55f), EHeroAlign::Centre);
 		}
 	}
 }

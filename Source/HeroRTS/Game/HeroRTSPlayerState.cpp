@@ -192,7 +192,6 @@ void AHeroRTSPlayerState::OnRep_GearMask(uint8 OldMask)
 void AHeroRTSPlayerState::NotifyGearAdded(EHeroGear Gear)
 {
 	LastGear = Gear;
-	LastGearTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
 	OnGearChanged.Broadcast(this, Gear);
 }
 

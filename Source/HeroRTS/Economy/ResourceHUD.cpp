@@ -17,6 +17,7 @@
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Gear/GearHud.h"
+#include "Gear/HeroGear.h"
 #include "Hero/HeroCharacter.h"
 #include "Player/CommandCursorDrawer.h"
 #include "Player/HeroPlayerController.h"
@@ -430,7 +431,8 @@ void AResourceHUD::DrawAbilities(const FHeroCanvas& Draw)
 	const FTile Tiles[] = {
 		{ EHeroPrompt::Attack, TEXT("Attack"), 0.f, 0.f, false },
 		{ EHeroPrompt::Block, bBlocking ? TEXT("Blocking") : TEXT("Block"), 0.f, 0.f, false },
-		{ EHeroPrompt::ShieldBash, TEXT("Shield Bash"), CooldownLeft(WarlordTags::Cooldown_ShieldBash), Combat.ShieldBashCooldown, false },
+		{ EHeroPrompt::ShieldBash, TEXT("Shield Bash"), CooldownLeft(WarlordTags::Cooldown_ShieldBash),
+			Combat.ShieldBashCooldown * HeroGear::GetBashCooldownScale(BoundPlayerState.Get()), false },
 		{ EHeroPrompt::WarCry, TEXT("War Cry"), CooldownLeft(WarlordTags::Cooldown_WarCry), Combat.WarCryCooldown,
 			Hero->GetFactionAge() < Combat.WarCryUnlockAge },
 	};

@@ -154,6 +154,7 @@ protected:
 	/** The local player's progress as last seen; -1 before the first look. */
 	int32 SeenLevel = -1;
 	int32 SeenAge = -1;
+	int32 SeenGear = -1;
 	int32 SeenWinner = INDEX_NONE;
 	uint32 Frame = 0;
 };

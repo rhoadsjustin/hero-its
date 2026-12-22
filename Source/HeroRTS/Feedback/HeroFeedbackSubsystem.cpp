@@ -10,10 +10,12 @@
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/PlayerController.h"
+#include "Gear/HeroGear.h"
 #include "Hero/HeroCharacter.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
+#include "Units/UnitTeams.h"
 
 namespace
 {
@@ -402,6 +404,15 @@ void UHeroFeedbackSubsystem::WatchPlayer()
 	}
 	SeenAge = Age;
 
+	const int32 Gear = PS->GetGear().Num();
+	if (SeenGear >= 0 && Gear > SeenGear)
+	{
+		SetMessage(FString::Printf(TEXT("%s: %s"), *HeroGear::GetName(PS->GetLastGear()).ToString(),
+			*HeroGear::GetDescription(PS->GetLastGear()).ToString()), false, 6.0);
+		PlayUISound(EHeroSound::GearPickup);
+	}
+	SeenGear = Gear;
+
 	const AHeroRTSGameState* GS = GetWorld()->GetGameState<AHeroRTSGameState>();
 	const int32 Winner = GS ? GS->GetWinningTeam() : INDEX_NONE;
 	if (Winner != SeenWinner && Winner != INDEX_NONE)
@@ -433,8 +444,9 @@ void UHeroFeedbackSubsystem::WatchForAttackers()
 		{
 			Mine.Add(Actor->GetActorLocation());
 		}
-		// Units on the march. Defenders at their own hall don't count, however close the bases are.
-		else if (Vitals.TeamId != MyTeam && !Vitals.bBuilding && !Vitals.bHero && Actor->GetVelocity().Size2D() > 50.f)
+		// Units on the march. Defenders at their own hall don't count, however close the bases are,
+		// and neither do the neutral guards around a gear chest.
+		else if (Vitals.TeamId != MyTeam && Vitals.TeamId != HeroRTSTeams::Neutral && !Vitals.bBuilding && !Vitals.bHero && Actor->GetVelocity().Size2D() > 50.f)
 		{
 			Theirs.Add(Actor->GetActorLocation());
 		}

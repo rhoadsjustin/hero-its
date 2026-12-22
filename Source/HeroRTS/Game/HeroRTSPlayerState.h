@@ -81,9 +81,8 @@ public:
 	/** Server only. Returns false if the player already has it. */
 	bool GrantGear(EHeroGear Gear);
 
-	/** The newest piece and the local world time it arrived, for the HUD (Count and -1000 before the first). */
+	/** The newest piece, for the pickup message (Count before the first). */
 	EHeroGear GetLastGear() const { return LastGear; }
-	float GetLastGearTime() const { return LastGearTime; }
 
 	// --- Respawn ---
 
@@ -171,5 +170,4 @@ private:
 	void NotifyGearAdded(EHeroGear Gear);
 
 	EHeroGear LastGear = EHeroGear::Count;
-	float LastGearTime = -1000.f;
 };
