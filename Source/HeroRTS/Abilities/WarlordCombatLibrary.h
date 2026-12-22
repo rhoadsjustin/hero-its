@@ -57,7 +57,7 @@ public:
 	static bool IsStunned(const AActor* Target);
 
 	/**
-	 * Multiplier for damage this actor deals, from active War Cry buffs (1 when unbuffed).
+	 * Multiplier for damage this actor deals, from active War Cry buffs and gear (1 without either).
 	 * Units and towers should call this on themselves before ApplyDamage.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Warlord|Combat")

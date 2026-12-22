@@ -17,6 +17,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
+#include "Gear/GearCache.h"
+#include "Gear/HeroGear.h"
 #include "Hero/HeroCharacter.h"
 #include "HeroRTS.h"
 #include "HighResScreenshot.h"
@@ -173,6 +175,20 @@ void UHeroArtShowcase::Setup()
 		}
 	}
 
+	// Hero gear: each piece over an open chest, and a hard spot with its guards, off to one side.
+	const FRotator Away(0.f, 180.f, 0.f);
+	for (int32 Index = 0; Index < HeroGear::Num; ++Index)
+	{
+		if (AGearCache* Chest = World->SpawnActor<AGearCache>(AGearCache::StaticClass(), Base + FVector(-1600.f, 1000.f + Index * 170.f, 0.f), Away, Params))
+		{
+			Chest->Setup(static_cast<EHeroGear>(Index), /*bHard*/ false, /*bGuarded*/ false);
+		}
+	}
+	if (AGearCache* Chest = World->SpawnActor<AGearCache>(AGearCache::StaticClass(), Base + FVector(-1600.f, 2800.f, 0.f), Away, Params))
+	{
+		Chest->Setup(EHeroGear::RuneWhetstone, /*bHard*/ true);
+	}
+
 	Camera = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Base, FRotator::ZeroRotator, Params);
 
 	// Script, in game seconds from now.
@@ -231,7 +247,9 @@ void UHeroArtShowcase::Setup()
 	});
 	At(11.6f, [this]() { Shot(TEXT("08_fallen_soldier"), FVector(-650.f, 450.f, 320.f), FVector(-150.f, 900.f, 40.f), 50.f); });
 	At(13.0f, [this]() { Shot(TEXT("09_worker_gathering"), FVector(250.f, -250.f, 260.f), FVector(700.f, -700.f, 80.f), 55.f); });
-	At(14.5f, []()
+	At(14.2f, [this]() { Shot(TEXT("12_gear"), FVector(-2500.f, 1425.f, 330.f), FVector(-1600.f, 1425.f, 110.f), 62.f); });
+	At(15.4f, [this]() { Shot(TEXT("13_gear_guards"), FVector(-2500.f, 2600.f, 330.f), FVector(-1700.f, 2800.f, 90.f), 60.f); });
+	At(16.9f, []()
 	{
 		UE_LOG(LogHeroRTS, Display, TEXT("ARTSHOW| done"));
 		FPlatformMisc::RequestExit(false);

@@ -5,6 +5,7 @@
 #   2. Art/Unreal/import_art.py runs inside a headless editor and imports them as assets.
 # Needs the engine (install-engine.sh) and a compiled editor (build.sh). Python 3.13 for bpy.
 # Usage: scripts/cloud/import-art.sh [--skip-blender]
+#   ART_ONLY=GearChest,MusterHorn scripts/cloud/import-art.sh   # just these; the rest stays as committed
 set -euo pipefail
 ENGINE="${UE_ROOT:-/opt/ue-rootfs/home/ue4/UnrealEngine}"
 DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,9 +22,13 @@ RUNAS=$(getent passwd 1000 | cut -d: -f1)
 chown -R 1000:1000 "$DIR"
 LOG=/tmp/herorts-import-art.log
 # Start clean: a re-import would reuse the old assets' import settings.
-rm -rf "$DIR/Content/Art"
+if [ -z "${ART_ONLY:-}" ]; then
+  rm -rf "$DIR/Content/Art"
+else
+  for n in ${ART_ONLY//,/ }; do find "$DIR/Content/Art" -name "*$n*.uasset" -delete; done
+fi
 CFG=$(mktemp -d); cp -a "$DIR/Config/." "$CFG/"
-su -s /bin/bash "$RUNAS" -c "HERO_ART_SRC='$EXPORT' '$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd' '$DIR/HeroRTS.uproject' \
+su -s /bin/bash "$RUNAS" -c "HERO_ART_SRC='$EXPORT' ART_ONLY='${ART_ONLY:-}' '$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd' '$DIR/HeroRTS.uproject' \
   -run=pythonscript -script='$DIR/Art/Unreal/import_art.py' -unattended -nullrhi -nosplash -nopause -stdout \
   -FullStdOutLogOutput" > "$LOG" 2>&1 || true
 cp -a "$CFG/." "$DIR/Config/"

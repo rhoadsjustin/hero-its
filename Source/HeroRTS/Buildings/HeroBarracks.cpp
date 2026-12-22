@@ -2,6 +2,7 @@
 
 #include "Engine/World.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Gear/HeroGear.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GenericTeamAgentInterface.h"
@@ -26,6 +27,7 @@ void AHeroBarracks::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 
 	DOREPLIFETIME(AHeroBarracks, QueuedUnits);
 	DOREPLIFETIME(AHeroBarracks, CurrentUnitStartTime);
+	DOREPLIFETIME(AHeroBarracks, CurrentUnitTrainSeconds);
 }
 
 TSubclassOf<APawn> AHeroBarracks::ResolveUnitClass() const
@@ -75,7 +77,8 @@ void AHeroBarracks::StartNextIfIdle()
 		return;
 	}
 	CurrentUnitStartTime = GetWorld()->GetTimeSeconds();
-	Timers.SetTimer(TrainTimer, this, &ThisClass::OnTrainTimer, FMath::Max(0.01f, TrainSeconds), false);
+	CurrentUnitTrainSeconds = FMath::Max(0.01f, TrainSeconds / HeroGear::GetTrainSpeed(GetOwningPlayer()));
+	Timers.SetTimer(TrainTimer, this, &ThisClass::OnTrainTimer, CurrentUnitTrainSeconds, false);
 }
 
 void AHeroBarracks::OnTrainTimer()
@@ -85,11 +88,11 @@ void AHeroBarracks::OnTrainTimer()
 
 float AHeroBarracks::GetTrainProgress() const
 {
-	if (QueuedUnits <= 0 || CurrentUnitStartTime < 0.f || TrainSeconds <= 0.f)
+	if (QueuedUnits <= 0 || CurrentUnitStartTime < 0.f || CurrentUnitTrainSeconds <= 0.f)
 	{
 		return 0.f;
 	}
-	return FMath::Clamp((GetWorld()->GetTimeSeconds() - CurrentUnitStartTime) / TrainSeconds, 0.f, 1.f);
+	return FMath::Clamp((GetWorld()->GetTimeSeconds() - CurrentUnitStartTime) / CurrentUnitTrainSeconds, 0.f, 1.f);
 }
 
 FVector AHeroBarracks::GetRallyPoint() const

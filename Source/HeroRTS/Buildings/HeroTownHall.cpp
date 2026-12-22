@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "Game/HeroRTSGameMode.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Gear/HeroGear.h"
 #include "HeroRTS.h"
 #include "Net/UnrealNetwork.h"
 #include "Progression/HeroRTSProgressionSettings.h"
@@ -81,6 +82,7 @@ void AHeroTownHall::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AHeroTownHall, QueuedWorkers);
 	DOREPLIFETIME(AHeroTownHall, CurrentWorkerStartTime);
+	DOREPLIFETIME(AHeroTownHall, CurrentWorkerTrainSeconds);
 }
 
 int32 AHeroTownHall::CountWorkers(const UWorld* World, uint8 InTeamId)
@@ -128,7 +130,8 @@ void AHeroTownHall::StartNextWorkerIfIdle()
 		return;
 	}
 	CurrentWorkerStartTime = GetWorld()->GetTimeSeconds();
-	Timers.SetTimer(WorkerTimer, this, &ThisClass::OnWorkerTimer, FMath::Max(0.01f, WorkerTrainSeconds), false);
+	CurrentWorkerTrainSeconds = FMath::Max(0.01f, WorkerTrainSeconds / HeroGear::GetTrainSpeed(GetOwningPlayer()));
+	Timers.SetTimer(WorkerTimer, this, &ThisClass::OnWorkerTimer, CurrentWorkerTrainSeconds, false);
 }
 
 void AHeroTownHall::OnWorkerTimer()
@@ -138,11 +141,11 @@ void AHeroTownHall::OnWorkerTimer()
 
 float AHeroTownHall::GetWorkerTrainProgress() const
 {
-	if (QueuedWorkers <= 0 || CurrentWorkerStartTime < 0.f || WorkerTrainSeconds <= 0.f)
+	if (QueuedWorkers <= 0 || CurrentWorkerStartTime < 0.f || CurrentWorkerTrainSeconds <= 0.f)
 	{
 		return 0.f;
 	}
-	return FMath::Clamp((GetWorld()->GetTimeSeconds() - CurrentWorkerStartTime) / WorkerTrainSeconds, 0.f, 1.f);
+	return FMath::Clamp((GetWorld()->GetTimeSeconds() - CurrentWorkerStartTime) / CurrentWorkerTrainSeconds, 0.f, 1.f);
 }
 
 AHeroWorker* AHeroTownHall::FinishCurrentWorker()

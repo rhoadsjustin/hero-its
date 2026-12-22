@@ -16,6 +16,8 @@ bindings are taken away in command view, so a button never does two things at on
 | War Cry (Age 2) | F | Y |
 | Switch to command view | Tab | View |
 
+Gear has no button: once a chest's guards are dead, walk up to it and the hero puts the gear on.
+
 ## Any time
 
 | Action | Keyboard and mouse | Xbox pad |

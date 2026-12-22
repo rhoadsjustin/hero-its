@@ -68,8 +68,15 @@ def make_material(name, team):
     return m
 
 
-MAT_ART = make_material('M_HeroArt', False)
-MAT_TEAM = make_material('M_HeroArtTeam', True)
+# With ART_ONLY (see import-art.sh) the committed materials and all other assets are left untouched.
+if os.environ.get('ART_ONLY'):
+    MAT_ART = unreal.load_asset(ROOT + '/Materials/M_HeroArt')
+    MAT_TEAM = unreal.load_asset(ROOT + '/Materials/M_HeroArtTeam')
+    if not MAT_ART or not MAT_TEAM:
+        raise RuntimeError('ART_ONLY needs the materials already in Content/Art (git lfs pull)')
+else:
+    MAT_ART = make_material('M_HeroArt', False)
+    MAT_TEAM = make_material('M_HeroArtTeam', True)
 
 
 def material_for(slot):
@@ -184,6 +191,9 @@ def import_anim(fbx, dest, skeleton):
     raise RuntimeError('No animation imported from ' + fbx)
 
 
+GEAR = ('GearChest', 'GearChestOpen', 'RuneWhetstone', 'BearhideCloak', 'StormGauntlet',
+        'JarlsBanner', 'StewardsRing', 'MusterHorn')
+
 files = sorted(os.listdir(SRC))
 # SK_<Name>.fbx is a character's plain mesh; SK_<Name>_A2.fbx, SK_<Name>_V2.fbx and
 # SK_<Name>_A2_V3.fbx are its per-age gear and head variants, imported onto the same skeleton.
@@ -209,7 +219,14 @@ for f in files:
         import_skeletal(os.path.join(SRC, f), '%s/Characters/%s' % (ROOT, name), skeletons[name])
 for f in files:
     if f.startswith('SM_') and f.endswith('.fbx'):
-        sub = 'Buildings' if f[3:-4] in ('TownHall', 'Barracks', 'Tower') else 'Weapons'
+        name = f[3:-4]
+        if name in ('TownHall', 'Barracks', 'Tower'):
+            sub = 'Buildings'
+        elif name in GEAR:
+            sub = 'Gear'
+        else:
+            sub = 'Weapons'
         import_static(os.path.join(SRC, f), '%s/%s' % (ROOT, sub))
-eal.save_directory(ROOT)
+if not os.environ.get('ART_ONLY'):
+    eal.save_directory(ROOT)
 log('IMPORT OK')

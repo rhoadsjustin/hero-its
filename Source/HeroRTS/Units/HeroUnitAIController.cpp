@@ -239,7 +239,7 @@ AActor* AHeroUnitAIController::FindNearestEnemy(const AHeroUnit* Unit, float Rad
 	{
 		APawn* Candidate = *It;
 		if (Candidate == Unit || !AHeroUnit::IsAliveTarget(Candidate)
-			|| !HeroRTSTeams::AreEnemies(Unit->GetTeamId(), HeroRTSTeams::GetTeamOf(Candidate)))
+			|| !HeroRTSTeams::MayAutoAttack(Unit, Candidate))
 		{
 			continue;
 		}

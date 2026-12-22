@@ -23,6 +23,9 @@
 #include "Game/HeroRTSPlayerState.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerStart.h"
+#include "Gear/GearCache.h"
+#include "Gear/GearGuard.h"
+#include "Gear/HeroGear.h"
 #include "Hero/HeroCharacter.h"
 #include "HeroRTS.h"
 #include "UnrealClient.h"
@@ -188,6 +191,7 @@ void AHeroPlaytestBot::BeginPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("HeroPlaytestMaxSeconds="), MaxMatchSeconds);
 	bShots = FParse::Param(FCommandLine::Get(), TEXT("HeroPlaytestShots"));
 	FParse::Value(FCommandLine::Get(), TEXT("HeroPlaytestShotEvery="), ShotEvery);
+	bGearFirst = FParse::Param(FCommandLine::Get(), TEXT("HeroPlaytestGearFirst"));
 	bGamepad = FParse::Param(FCommandLine::Get(), TEXT("HeroPlaytestGamepad"));
 	Event(TEXT("BotStarted"), FString::Printf(TEXT("max_seconds=%.0f input=%s"), MaxMatchSeconds, bGamepad ? TEXT("gamepad") : TEXT("keyboard_mouse")));
 }
@@ -201,7 +205,7 @@ void AHeroPlaytestBot::Event(const TCHAR* Name, const FString& Details)
 {
 	UE_LOG(LogHeroRTS, Display, TEXT("PLAYTEST|EVENT|%.1f|%s|%s"), Now(), Name, *Details);
 	static const TSet<FString> ShotEvents = { TEXT("Built"), TEXT("UnitReady"), TEXT("RaidStart"), TEXT("RespawnTest"),
-		TEXT("Age2"), TEXT("Age3"), TEXT("WarCry"), TEXT("EnemyTownHallRazed"), TEXT("MatchWon"), TEXT("ArmyOrder") };
+		TEXT("Age2"), TEXT("Age3"), TEXT("WarCry"), TEXT("EnemyTownHallRazed"), TEXT("MatchWon"), TEXT("ArmyOrder"), TEXT("GearStart"), TEXT("GearOpen"), TEXT("GearTaken") };
 	if (ShotEvents.Contains(Name))
 	{
 		TakeShot(Name);
@@ -802,6 +806,7 @@ void AHeroPlaytestBot::Think()
 	ThinkCommandView();
 	ThinkEconomy();
 	ThinkTests();
+	ThinkGear();
 	ThinkHeroGoal();
 }
 
@@ -1257,10 +1262,85 @@ AHeroUnit* AHeroPlaytestBot::FindNearestEnemyUnit(const FVector& Around, float R
 	float BestDist = Radius;
 	for (TActorIterator<AHeroUnit> It(GetWorld()); It; ++It)
 	{
-		if (IsAlive(*It) && It->GetTeamId() != PS->GetTeamId())
+		if (IsAlive(*It) && It->GetTeamId() != PS->GetTeamId() && !It->IsA<AGearGuard>())
 		{
 			const float D = FVector::Dist2D(Around, It->GetActorLocation());
 			if (D < BestDist) { BestDist = D; Best = *It; }
+		}
+	}
+	return Best;
+}
+
+void AHeroPlaytestBot::ThinkGear()
+{
+	if (bGearDone)
+	{
+		return;
+	}
+	if (!bGearOpenSeen && IsValid(GearChest) && GearChest->IsOpen())
+	{
+		bGearOpenSeen = true;
+		Event(TEXT("GearOpen"), HeroGear::GetName(GearChest->GetGear()).ToString());
+	}
+	const TArray<EHeroGear> Held = PS->GetGear();
+	if (Held.Num() > GearHeld)
+	{
+		GearHeld = Held.Num();
+		const AHeroCharacter* Hero = GetHero();
+		Milestones.Add(TEXT("GearTaken"), Now());
+		Event(TEXT("GearTaken"), FString::Printf(TEXT("%s (%s) %.0fs after setting out, hero hp=%.0f/%.0f damage x%.2f gather x%.2f train x%.2f"),
+			*HeroGear::GetName(PS->GetLastGear()).ToString(), *HeroGear::GetDescription(PS->GetLastGear()).ToString(), Now() - GearStartTime,
+			Hero ? Hero->GetHealth() : -1.f, Hero ? Hero->GetMaxHealth() : -1.f, HeroGear::GetDamageMultiplier(Hero),
+			HeroGear::GetGatherSpeed(PS), HeroGear::GetTrainSpeed(PS)));
+		bGearDone = true;
+	}
+	else if ((bRespawnTestDone || (bGearFirst && bTownHallPlaced)) && GearStartTime < 0.f)
+	{
+		// Set out for the nearest chest once the first raid and the respawn check are over.
+		int32 Chests = 0;
+		float Best = MAX_flt;
+		for (TActorIterator<AGearCache> It(GetWorld()); It; ++It)
+		{
+			++Chests;
+			const float D = FVector::Dist2D(It->GetActorLocation(), StartLocation);
+			if (D < Best) { Best = D; GearChest = *It; }
+		}
+		GearStartTime = Now();
+		if (GearChest)
+		{
+			Event(TEXT("GearStart"), FString::Printf(TEXT("%d chests on the map, going for the one at %s with %d guards"), Chests,
+				*GearChest->GetActorLocation().ToCompactString(), GearChest->GetLivingGuards()));
+		}
+		else
+		{
+			bGearDone = true;
+			Event(TEXT("GearStart"), TEXT("no chests on this map"));
+		}
+	}
+	else if (GearStartTime >= 0.f && Now() - GearStartTime > 240.f)
+	{
+		bGearDone = true;
+		Event(TEXT("BUG"), TEXT("no gear picked up within 4 minutes of setting out"));
+	}
+}
+
+AActor* AHeroPlaytestBot::PickGearGoal()
+{
+	if (bGearDone || !IsValid(GearChest))
+	{
+		return nullptr;
+	}
+	if (GearChest->IsOpen())
+	{
+		return GearChest;
+	}
+	const AHeroCharacter* Hero = GetHero();
+	AActor* Best = nullptr;
+	for (AGearGuard* Guard : GearChest->GetGuards())
+	{
+		if (IsAlive(Guard) && (!Best || Dist2D(Hero, Guard) < Dist2D(Hero, Best)))
+		{
+			Best = Guard;
 		}
 	}
 	return Best;
@@ -1290,7 +1370,7 @@ void AHeroPlaytestBot::ThinkHeroGoal()
 
 	// Start the assault once Age 2 is bought and the army is at its cap (or time is running on).
 	// Like a player would: wait for a full army at hero level 3 or more (the enemy now defends).
-	if (!bAssault && bAgeBought && bRespawnTestDone && Army
+	if (!bAssault && bAgeBought && bRespawnTestDone && bGearDone && Army
 		&& ((Army->GetArmySize(PS) >= Army->GetArmyCap(PS) && PS->GetHeroLevel() >= 3) || Now() > MaxMatchSeconds * 0.6f))
 	{
 		bAssault = true;
@@ -1326,6 +1406,10 @@ void AHeroPlaytestBot::ThinkHeroGoal()
 	{
 		// Defend the base from raiders; otherwise train on the dummies for XP until the assault.
 		Goal = MyTownHall ? FindNearestEnemyUnit(MyTownHall->GetActorLocation(), 2500.f) : nullptr;
+		if (!Goal)
+		{
+			Goal = PickGearGoal();
+		}
 		if (!Goal)
 		{
 			Goal = FindNearestAliveDummy();
@@ -1409,7 +1493,8 @@ void AHeroPlaytestBot::DriveHero(float DeltaSeconds)
 
 	const float Range = Hero->GetCurrentWeaponStats().Range;
 	const float Edge = EdgeDistance(Hero, HeroTarget);
-	if (Edge > Range * 0.6f)
+	const bool bPickup = HeroTarget->IsA<AGearCache>(); // walk onto it, nothing to swing at
+	if (bPickup || Edge > Range * 0.6f)
 	{
 		Hero->AddMovementInput(ToTarget, 1.f);
 		// Stuck check.

@@ -7,6 +7,10 @@
 #include "EngineUtils.h"
 #include "Game/HeroRTSGameState.h"
 #include "Game/HeroRTSPlayerState.h"
+#include "Abilities/WarlordCombatSettings.h"
+#include "Gear/GearCache.h"
+#include "Gear/HeroGear.h"
+#include "Hero/HeroCharacter.h"
 #include "GameFramework/Pawn.h"
 #include "HAL/PlatformTime.h"
 #include "HeroRTS.h"
@@ -27,13 +31,14 @@ namespace HeroNetCheck
 		TrainWorker,
 		MoveHero,
 		PauseRefused,
+		Gear,
 		Done
 	};
 
 	const TCHAR* StepName(int32 Step)
 	{
 		static const TCHAR* Names[] = { TEXT("Connect"), TEXT("Opponents"), TEXT("Resources"), TEXT("CommandView"), TEXT("PlaceTownHall"),
-			TEXT("TrainWorker"), TEXT("MoveHero"), TEXT("PauseRefused"), TEXT("Done") };
+			TEXT("TrainWorker"), TEXT("MoveHero"), TEXT("PauseRefused"), TEXT("Gear"), TEXT("Done") };
 		return Step >= 0 && Step <= Done ? Names[Step] : TEXT("?");
 	}
 
@@ -414,6 +419,28 @@ void AHeroNetCheckBot::TickClient(float DeltaSeconds)
 		}
 		break;
 
+	case Gear:
+	{
+		// The host handed this player a Bearhide Cloak (see TickHost): it and the health it gives
+		// must arrive here, and the map's chests must be visible.
+		const AHeroCharacter* Hero = PC->GetPawn<AHeroCharacter>();
+		const float WantHealth = UWarlordCombatSettings::Get().MaxHealth + UHeroGearSettings::Get().CloakBonusHealth;
+		int32 Chests = 0;
+		for (TActorIterator<AGearCache> It(World); It; ++It) { ++Chests; }
+		const FString Seen = FString::Printf(TEXT("cloak=%s max_health=%.0f chests=%d"),
+			PS->HasGear(EHeroGear::BearhideCloak) ? TEXT("yes") : TEXT("no"), Hero ? Hero->GetMaxHealth() : -1.f, Chests);
+		if (PS->HasGear(EHeroGear::BearhideCloak) && PS->GetLastGear() == EHeroGear::BearhideCloak
+			&& Hero && FMath::IsNearlyEqual(Hero->GetMaxHealth(), WantHealth) && Chests > 0)
+		{
+			Pass(Seen);
+		}
+		else if (bTimedOut)
+		{
+			Fail(Seen);
+		}
+		break;
+	}
+
 	default:
 		Finish();
 		break;
@@ -448,6 +475,9 @@ void AHeroNetCheckBot::TickHost(float DeltaSeconds)
 			{
 				bSawClientTownHall = true;
 				Log(TEXT("HOST"), FString::Printf(TEXT("client town hall placed on the server, team%d"), It->GetTeamId()));
+				// For the client's Gear step: hand it a piece without the walk to a chest.
+				It->GetOwningPlayer()->GrantGear(EHeroGear::BearhideCloak);
+				Log(TEXT("HOST"), TEXT("SCAFFOLD: gave the client a Bearhide Cloak"));
 			}
 		}
 	}

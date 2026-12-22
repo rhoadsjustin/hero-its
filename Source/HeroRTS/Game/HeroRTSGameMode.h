@@ -100,6 +100,8 @@ protected:
 	void CheckForWinner();
 	void SpawnStandInsIfMissing();
 	void SpawnResourceNodesIfMissing();
+	/** Guarded gear chests, on the map's tagged spots or the fallback ones (Gear/). */
+	void SpawnGear();
 	/** Lays StartingResourceNodes out around Origin, Forward pointing away from the woods. Returns the total. */
 	FResourceAmount SpawnResourceNodesAround(const FVector& Origin, const FVector& Forward);
 
